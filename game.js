@@ -32,18 +32,25 @@ function unlock(){ if (!audio.src) { audio.src = SILENT; audio.play().catch(() =
 function hush(){ audio.pause(); stopAt = 0; paint(); }
 async function play(url, secs){ if (!url) return 'none'; if (audio.src!==url) audio.src = url; stopAt = secs||0; try { audio.currentTime = 0; await audio.play(); return true; } catch(e) { return e.name==='AbortError' || e.name; } finally { paint(); } }
 // Clip links expire after a while, so a failed one is looked up again
+let disc = null; // the song on the record now
 async function sound(t, secs){
-  const me = run, r = await play(t.preview,secs); if (r===true) return true; if (r==='NotAllowedError' || !(t.id>0) || me!==run) return false;
+  disc = t; const me = run, r = await play(t.preview,secs); if (r===true) return true; if (r==='NotAllowedError' || !(t.id>0) || me!==run) return false;
   try { const f = await deezer('track/'+t.id); if (me!==run || !f.preview) return me!==run; t.preview = f.preview; return await play(t.preview,secs)===true; } catch(e) { return false; }
 }
 function paint(){
   cancelAnimationFrame(spin); const on = !audio.paused, s = $('sleeve'), now = audio.currentTime;
   if (on && stopAt && now>=stopAt) { audio.pause(); audio.currentTime = 0; stopAt = 0; return paint(); }
-  if (s) s.classList.toggle('on',on); if ($('fill')) $('fill').style.width = (on&&stopAt ? now/stopAt*100 : 0)+'%';
+  if (s) s.classList.toggle('on',on); const h = $('hold'); if (h) { h.classList.toggle('off',!on); h.setAttribute('aria-label',on ? 'Pause the music' : 'Play the music'); } if ($('fill')) $('fill').style.width = (on&&stopAt ? now/stopAt*100 : 0)+'%';
   if ($('play')) { $('play').textContent = on ? 'Stop' : 'Play'; }
   if (on) spin = requestAnimationFrame(paint);
 }
 audio.addEventListener('ended',paint); audio.addEventListener('pause',paint);
+
+// Tap the record to pause, tap again to carry on from the same spot. The dig clock keeps running.
+async function lift(){
+  if (!disc) return; if ($('play')) return $('play').click(); if (!audio.paused) return audio.pause();
+  try { await audio.play(); paint(); } catch(e) { if (e.name!=='AbortError') sound(disc); }
+}
 
 // ---- Home
 let g = null, run = 0, ticker;
@@ -124,8 +131,9 @@ const nextSpare = game => { const k = game.spare.findIndex(s => !game.songs.some
 const bar = () => `<div class="top"><button id="back" class="quiet">Exit</button><span>${esc(GENRES[g.genre].name)} ${Math.min(g.res.length+1,ROUNDS)}/${ROUNDS}</span><b>${total(g.res)} pts</b></div>`;
 async function round(){
   const me = ++run, game = g, i = g.res.length; if (i>=ROUNDS) return results(); clearInterval(ticker); hush();
-  app.className = 'play'; app.innerHTML = `${bar()}<div class="stage"><div id="sleeve" class="sleeve"><div class="floor"></div><div class="sway"><div class="tilt" id="tilt"><div class="disc"><div class="under"></div><div class="plate"><i></i></div><div class="sheen"></div></div><div class="box" id="box"><div class="cover"></div><div class="q"><span>?</span></div><s class="l"></s><s class="r"></s><s class="t"></s><s class="b"></s></div></div></div></div></div><div class="desk"><h2 id="ask">Loading the next song…</h2><p id="sub"></p><div id="clips" class="clips" hidden>${CLIPS.map((s,k) => `<i><b>×${MULT[k]}</b><em>${s} sec</em></i>`).join('')}</div><div id="clock" class="clock" hidden><div></div></div>
+  app.className = 'play'; app.innerHTML = `${bar()}<div class="stage"><button id="hold" class="off" aria-label="Play the music" hidden><i></i></button><div id="sleeve" class="sleeve"><div class="floor"></div><div class="sway"><div class="tilt" id="tilt"><div class="disc"><div class="under"></div><div class="plate"><i></i></div><div class="sheen"></div></div><div class="box" id="box"><div class="cover"></div><div class="q"><span>?</span></div><s class="l"></s><s class="r"></s><s class="t"></s><s class="b"></s></div></div></div></div></div><div class="desk"><h2 id="ask">Loading the next song…</h2><p id="sub"></p><div id="clips" class="clips" hidden>${CLIPS.map((s,k) => `<i><b>×${MULT[k]}</b><em>${s} sec</em></i>`).join('')}</div><div id="clock" class="clock" hidden><div></div></div>
   <form id="f" autocomplete="off" hidden><input id="ans" type="text" enterkeyhint="go" autocapitalize="words" autocorrect="off" spellcheck="false" maxlength="90" aria-label="Your answer"><button class="main">Go</button></form><p id="msg" role="status"></p><div id="acts" class="acts"></div></div>`;
+  disc = null; $('hold').onclick = lift; $('hold').onpointerdown = $('hold').onmousedown = e => e.preventDefault(); // keeps the keyboard up while typing
   $('back').onclick = () => back(); scrollTo(0,0); let r;
   try { r = await prepare(game,i); } catch(e) { if (me!==run) return; $('ask').textContent = "Couldn't reach the music"; $('sub').textContent = 'Deezer, which plays the clips, didn\'t answer. Check your connection and try again.'; $('acts').innerHTML = '<button id="again" class="main">Try again</button>'; $('again').onclick = round; return; }
   if (me!==run) return; prepare(game,i+1)?.catch(() => {}); listen(me,r);
@@ -133,7 +141,7 @@ async function round(){
 function shake(msg){ $('msg').textContent = msg; $('ans').value = ''; $('ans').focus({preventScroll:true}); $('f').classList.remove('shake'); void $('f').offsetWidth; $('f').classList.add('shake'); }
 function listen(me, {song,list}){
   const was = kept(); let step = was ? Math.min(was.s,CLIPS.length-1) : 0; save('heard',[song.ref,...load('heard',[]).filter(r => r!==song.ref)].slice(0,60)); const zones = [...$('clips').children], worth = () => { $('more').textContent = step<CLIPS.length-1 ? `Hear ${CLIPS[step+1]} seconds` : 'Give up'; zones.forEach((z,k) => { z.className = k<step ? 'gone' : k===step ? 'now' : ''; }); $('fill')?.remove(); zones[step].insertAdjacentHTML('beforeend','<u id="fill"></u>'); };
-  $('ask').textContent = "What's this song?"; $('clips').hidden = $('f').hidden = false; $('ans').placeholder = 'Song title';
+  $('ask').textContent = "What's this song?"; $('hold').hidden = false; $('clips').hidden = $('f').hidden = false; $('ans').placeholder = 'Song title';
   $('acts').innerHTML = '<button id="play" class="main">Play</button><button id="more" class="second"></button>'; worth();
   const clip = async () => { if (!await sound(song,CLIPS[step]) && me===run) $('msg').textContent = 'Tap "Play" to start the music.'; };
   const more = () => { if (step>=CLIPS.length-1) return named(me,{song,list},CLIPS.length); step++; keep({s:step}); worth(); clip(); };
