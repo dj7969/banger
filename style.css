@@ -55,7 +55,7 @@ h1,.win b{--e:var(--side);text-shadow:1px 1px 0 var(--e),2px 2px 0 var(--e),3px 
 .rules strong{display:block;font-weight:900;font-stretch:115%;font-size:21px}
 /* The record: a real box and disc in space */
 .stage{display:flex;justify-content:center;padding:12px 0 26px;perspective:900px}
-.sleeve{--s:min(46vw,25dvh,210px);--d:13px;position:relative;width:var(--s);height:var(--s);transform:translateX(-17%);transform-style:preserve-3d;transition:width .3s,height .3s}
+.sleeve{--s:min(46vw,25dvh,210px);--d:13px;position:relative;width:var(--s);height:var(--s);transform:translateX(-17%);transform-style:preserve-3d}
 .dig .sleeve{--s:min(32vw,18dvh,140px);--d:9px}
 .sway,.tilt,.box{position:absolute;inset:0;transform-style:preserve-3d}
 .sway{animation:sway 6s ease-in-out infinite alternate}

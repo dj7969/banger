@@ -2,6 +2,7 @@
 const $ = id => document.getElementById(id), app = $('app'), esc = s => String(s).replace(/[&<>"]/g,c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const load = (k,d) => { try { return JSON.parse(localStorage.getItem('bg.'+k)) || d; } catch(e) { return d; } }, save = (k,v) => { try { localStorage.setItem('bg.'+k,JSON.stringify(v)); } catch(e) {} };
 const CLIPS = [2,5,10,20], MULT = [4,3,2,1,0], BASE = 25, ROUNDS = 5, DIG = 30;
+const MIX = 1281; // changing this deals every genre a new order
 const EPOCH = Date.UTC(2026,11,28), today = () => { const d = new Date(); return Math.round((Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())-EPOCH)/864e5)+1; };
 
 // ---- Picking songs. Everyone gets the same five each day; practice is random.
@@ -20,7 +21,7 @@ function apart(l){
 function pickSet(genre, day, fixed){
   if (fixed) return {songs:fixed, spare:shuffled(GENRES[genre].songs)};
   const all = GENRES[genre].songs, per = Math.floor(all.length/ROUNDS); if (!day) { const heard = load('heard',[]), now = pickSet(genre,today()).songs, w = s => now.includes(s) ? 2 : heard.includes(s.ref) ? 1 : 0, l = apart(shuffled(all).sort((a,b) => w(a)-w(b))); return {songs:l.slice(0,ROUNDS), spare:l.slice(ROUNDS)}; }
-  const d = Math.max(0,day-1), l = apart(shuffled(all, Math.floor(d/per)*7919+[...genre].reduce((n,c) => n*31+c.charCodeAt(0),7))), at = d%per*ROUNDS;
+  const d = Math.max(0,day-1), l = apart(shuffled(all, Math.floor(d/per)*7919+[...genre].reduce((n,c) => n*31+c.charCodeAt(0),MIX))), at = d%per*ROUNDS;
   return {songs:l.slice(at,at+ROUNDS), spare:[...l.slice(at+ROUNDS),...l.slice(0,at)]};
 }
 
@@ -221,6 +222,10 @@ function results(){
 }
 async function copy(btn, s, done){ try { await navigator.clipboard.writeText(s); btn.textContent = done; } catch(e) { const a = document.createElement('textarea'); a.value = s; document.body.append(a); a.select(); const ok = document.execCommand('copy'); a.remove(); btn.textContent = ok ? done : "Couldn't copy"; } }
 { const st = load('stats',{}); if (st.v!==2) { delete st.g; st.v = 2; save('stats',st); } }
+// Day 1 was dealt again: a game already played that day is taken back out, once, so it can be replayed with the new songs. The crate stays.
+{ const d = load('day',{}), st = load('stats',{}); if (!load('redo',0) && d.n===1) {
+  for (const k in GENRES) { const x = st.g && st.g[k]; if (!x || !d[k] || d[k].length<ROUNDS) continue; x.n--; x.sum -= total(d[k]); if (x.n<1) delete st.g[k]; }
+  if (st.last===1) { delete st.last; st.streak = 0; st.max = 0; } save('stats',st); save('day',{}); save('mid',{}); } save('redo',1); }
 let shown = today(); addEventListener('popstate',show);
 // Keeps the countdown moving and brings out the new songs the moment it's midnight where the player is. A song in progress is left alone.
 function tick(){
