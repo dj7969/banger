@@ -18,7 +18,7 @@ async function deezer(path, tries = 3){
 }
 
 // ---- Comparing titles
-const NUM = {zero:0,one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,mister:'mr',and:''};
+const NUM = {zero:0,one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,seventeen:17,mister:'mr',and:''};
 const norm = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\$/g,'s').replace(/['’‘`´]/g,'').replace(/ø/g,'o').replace(/[^\p{L}\p{N}]+/gu,' ').trim();
 const flat = s => norm(s).replace(/^(the|a) (?=.)/,'').split(' ').map(w => Object.hasOwn(NUM,w) ? NUM[w] : w).join('');
 const noFeat = s => s.replace(/\s*[([](feat|ft|with)\b[^)\]]*[)\]]/gi,'').replace(/\s+(feat|ft)\.? .*$/i,'');
