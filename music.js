@@ -39,8 +39,10 @@ function readings(typed, artist){
   for (const cut of [' by '+a,' '+a]) if (t.endsWith(cut)) out.push(t.slice(0,-cut.length)); if (t.startsWith(a+' ')) out.push(t.slice(a.length+1));
   return [...new Set(out.map(flat))].filter(Boolean);
 }
+// Stylised titles, and how people actually type them
+const SPOKEN = Object.fromEntries(Object.entries({'EVIL J0RDAN':'evil jordan','FE!N':'fein|fiend','good 4 u':'good for you|good for u','EARFQUAKE':'earthquake','BAND4BAND':'band for band','act ii: date @ 8':'act 2 date at 8|act ii date at 8|act two date at eight|date at 8|date @ 8','PRBLMS':'problems','fukumean':'fuck you mean|fuk u mean|fuck u mean','XO Tour Llif3':'xo tour life|xo tour lif3','Sally, When The Wine Runs Out':'sally|when the wine runs out','thank u, next':'thank you next','U Got It Bad':'you got it bad','Thinkin Bout You':'thinking about you|thinkin about you','Sorry Bout That':'sorry about that','Pink + White':'pink and white','In Ha Mood':'in her mood','Lovin On Me':'loving on me',"Boo'd Up":'booed up'}).map(([t,l]) => [flat(t),l.split('|').map(flat)]));
 function titleGap(typed, title, artist){
-  const forms = [...new Set([core(title),nice(title),noFeat(title)].map(flat))]; let best = 9;
+  const base = [...new Set([core(title),nice(title),noFeat(title)].map(flat))], forms = base.concat(base.flatMap(f => Object.hasOwn(SPOKEN,f) ? SPOKEN[f] : [])); let best = 9;
   for (const t of readings(typed,artist)) for (const f of forms) best = Math.min(best,gap(t,f)); return best;
 }
 

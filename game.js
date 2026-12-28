@@ -11,10 +11,16 @@ function shuffled(list, seed){
   for (let i=0;i<l.length;i++) { const set = l.slice(i-i%ROUNDS,i).map(s => s.artist); if (set.includes(l[i].artist)) { const j = l.findIndex((s,k) => k>i && !set.includes(s.artist)); if (j>0) [l[i],l[j]] = [l[j],l[i]]; } }
   return l;
 }
+// No artist twice in one day's five: trade a repeat for a song from another day, if that suits both days
+function apart(l){
+  const day = i => l.slice(i-i%ROUNDS,i-i%ROUNDS+ROUNDS), fits = (i,s,out) => !day(i).some(x => x!==out && x.artist===s.artist);
+  for (let i=0;i<l.length;i++) if (!fits(i,l[i],l[i])) for (let k=1;k<l.length;k++) { const j = (i+k)%l.length; if (Math.floor(i/ROUNDS)!==Math.floor(j/ROUNDS) && fits(i,l[j],l[i]) && fits(j,l[i],l[j])) { [l[i],l[j]] = [l[j],l[i]]; break; } }
+  return l;
+}
 function pickSet(genre, day, fixed){
   if (fixed) return {songs:fixed, spare:shuffled(GENRES[genre].songs)};
   const all = GENRES[genre].songs, per = Math.floor(all.length/ROUNDS); if (!day) { const l = shuffled(all); return {songs:l.slice(0,ROUNDS), spare:l.slice(ROUNDS)}; }
-  const d = Math.max(0,day-1), l = shuffled(all, Math.floor(d/per)*7919+[...genre].reduce((n,c) => n*31+c.charCodeAt(0),7)), at = d%per*ROUNDS;
+  const d = Math.max(0,day-1), l = apart(shuffled(all, Math.floor(d/per)*7919+[...genre].reduce((n,c) => n*31+c.charCodeAt(0),7))), at = d%per*ROUNDS;
   return {songs:l.slice(at,at+ROUNDS), spare:[...l.slice(at+ROUNDS),...l.slice(0,at)]};
 }
 
