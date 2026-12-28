@@ -1,6 +1,6 @@
 # Banger
 
-**[Play Banger](https://cmack7969.github.io/banger/)**
+**[Play Banger](https://dj7969.github.io/banger/)**
 
 Hear it. Name it. Go niche.
 
