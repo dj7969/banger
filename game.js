@@ -55,7 +55,7 @@ function challenge({genre,songs,beat}){
   leave(); warm(); theme(genre); app.className = 'lobby'; app.innerHTML = `<div class="top"><button id="back" class="quiet">All genres</button></div><h1>Beat ${beat}</h1><p class="lead">A friend scored ${beat} in ${esc(GENRES[genre].name)}. You get the same five songs.</p><div class="go"><button id="free" class="main">Take the challenge</button></div>${RULES}`;
   const clear = () => history.replaceState(null,'',location.pathname); $('back').onclick = () => { clear(); home(); }; $('free').onclick = () => { clear(); unlock(); start(genre,0,{songs,beat}); }; scrollTo(0,0);
 }
-const RULES = `<ol class="rules"><li><b>1</b><span>Hear 2 seconds of a song.</span></li><li><b>2</b><span>Name it.</span></li><li><b>3</b><span>Name another song by that artist. Less famous songs get more points.</span></li></ol>
+const RULES = `<ol class="rules"><li><b>1</b><span>Hear 2 seconds of a song.</span></li><li><b>2</b><span>Name it.</span></li><li><b>3</b><span>Name another song by that artist. The more niche it is, the more points you get.</span></li></ol>
   <p class="small">Music from Deezer. <a href="about.html">About and privacy</a></p>`;
 function stats(){
   leave(); theme(); const st = load('stats',{}), by = st.g||{}, all = Object.values(by), n = all.reduce((s,x) => s+x.n,0);
@@ -101,7 +101,7 @@ async function round(){
 }
 function shake(msg){ $('msg').textContent = msg; $('ans').value = ''; $('ans').focus({preventScroll:true}); $('f').classList.remove('shake'); void $('f').offsetWidth; $('f').classList.add('shake'); }
 function listen(me, {song,list}){
-  let step = 0; const worth = () => { $('sub').textContent = `Name it now for ×${TIMES[step]} points.`; $('more').textContent = step<CLIPS.length-1 ? `Hear more (×${TIMES[step+1]})` : 'Give up'; $('clips').style.setProperty('--at',CLIPS[step]/CLIPS.at(-1)*100+'%'); };
+  let step = 0; const worth = () => { $('sub').textContent = `Name it now to play for up to ${100*TIMES[step]} points.`; $('more').textContent = step<CLIPS.length-1 ? `Hear more (up to ${100*TIMES[step+1]})` : 'Give up'; $('clips').style.setProperty('--at',CLIPS[step]/CLIPS.at(-1)*100+'%'); };
   $('ask').textContent = "What's this song?"; $('clips').hidden = $('f').hidden = false; $('ans').placeholder = 'Song title';
   $('acts').innerHTML = '<button id="play" class="main">Play</button><button id="more" class="second"></button>'; worth();
   const clip = async () => { if (!await play(song.preview,CLIPS[step]) && me===run) $('msg').textContent = 'Tap "Play" to start the music.'; };
@@ -116,7 +116,7 @@ function listen(me, {song,list}){
 const cover = (url,alt) => { const c = $('sleeve').querySelector('.cover'); c.innerHTML = ''; if (/^https:\/\//.test(url)) { const im = new Image(); im.alt = alt; im.src = url; c.append(im); } $('sleeve').classList.add('open'); };
 function reveal(me, {song,list}, step){
   const times = TIMES[step]; play(song.preview); cover(song.cover,`${song.title} by ${song.artist}`);
-  $('clips').hidden = true; $('clock').hidden = false; $('ask').innerHTML = `Now name another <mark>${esc(song.artist)}</mark> song`; $('sub').textContent = `${step<CLIPS.length ? 'Yes, it\'s' : 'It was'} "${song.title}". ${times>1 ? `You get ×${times} points. ` : ''}Pick a less famous one.`;
+  $('clips').hidden = true; $('clock').hidden = false; app.classList.add('dig'); $('clips').insertAdjacentHTML('beforebegin',meter(times)); $('ask').innerHTML = `Now name another <mark>${esc(song.artist)}</mark> song`; $('sub').textContent = `${step<CLIPS.length ? 'Yes, it\'s' : 'It was'} "${song.title}". The more niche, the more points.`;
   $('msg').textContent = ''; $('ans').value = ''; $('ans').placeholder = `Another ${song.artist} song`; $('ans').focus({preventScroll:true});
   $('acts').innerHTML = '<button id="pass" class="second">Pass</button>'; let left = DIG*1000, at = Date.now(), busy = false, over = false; const hand = $('clock').firstElementChild;
   const end = hit => { if (over || me!==run) return; over = true; clearInterval(ticker); score({song,list},step,hit); };
@@ -132,20 +132,41 @@ function score({song,list}, step, hit){
   if (g.day) { const d = load('day',{}), now = d.n===g.day ? d : {n:g.day}; now[g.genre] = g.res; save('day',now); }
   record(row,L);
   if (hit) { play(hit.preview||song.preview); if (hit.cover) cover(hit.cover,`${hit.title} by ${song.artist}`); }
-  const at = hit ? hit.pos || n+1 : 0, deeper = list.filter(t => t.pos>Math.max(at,n*.5) && t.preview), tip = deeper[Math.floor(deeper.length*.6)];
-  app.querySelector('.top b').textContent = total(g.res)+' pts';
-  app.querySelector('.desk').innerHTML = `<h2>${hit ? esc(L.name) : 'No points'}</h2><p>${hit ? hit.pos ? `"${esc(hit.title)}" is ${esc(song.artist)}'s #${hit.pos} most played song.` : `"${esc(hit.title)}" isn't even in ${esc(song.artist)}'s top ${n}.` : `You needed another ${esc(song.artist)} song.`}</p>
-  <div class="steps" role="img" aria-label="${hit ? `Step ${lv+1} of ${LEVELS.length}, ${L.pts} points` : 'No step reached'}">${LEVELS.map((l,i) => `<i class="${i===lv?'you':''}" style="--n:${i}">${l.pts}</i>`).join('')}</div><div class="ends small"><span>Famous</span><span>Hidden</span></div>
-  ${hit ? `<p class="sum">${times>1 ? `<span>${L.pts} × ${times} =</span>` : ''}<b>${pts}</b><span>points</span></p>` : ''}${tip ? `<p class="small">${hit ? 'Even deeper' : 'You could have said'}: "${esc(tip.title)}"</p>` : ''}
+  const at = hit ? hit.pos || n+1 : 0, deeper = list.filter(t => t.pos>Math.max(at,n*.5) && t.preview), tip = deeper[Math.floor(deeper.length*.6)], sum = total(g.res), before = sum-pts;
+  app.classList.add('dig'); app.querySelector('.desk').innerHTML = `<div class="win"><b id="won">0</b><span>points</span></div><h2 id="lv">${hit ? '&nbsp;' : 'No points this time'}</h2>${meter(times,hit&&(hit.pos?'#'+hit.pos:'Off the chart'))}
+  <p>${hit ? hit.pos ? `"${esc(hit.title)}" is ${esc(song.artist)}'s #${hit.pos} most played song.` : `"${esc(hit.title)}" isn't even in ${esc(song.artist)}'s top ${n}.` : `You needed another ${esc(song.artist)} song.`}${tip ? ` ${hit ? 'Even more niche' : 'You could have said'}: "${esc(tip.title)}".` : ''}</p><p class="goal">${goal(sum)}</p>
   <div class="acts"><button id="next" class="main">${g.res.length<ROUNDS ? 'Next song' : 'See your score'}</button></div>`;
   $('next').onclick = round; $('next').focus({preventScroll:true}); scrollTo(0,0);
+  const top = app.querySelector('.top b'); if (hit) land(me(),hit.pos,n,lv,times,() => { top.textContent = sum+' pts'; }); else top.textContent = before+' pts';
 }
+const me = () => run;
+// ---- The popular to niche bar. Each zone shows the points it is worth right now.
+const meter = (times, tag) => `<div class="meter"><div class="ends"><span>Popular</span><span>Niche</span></div><div class="bar" id="bar">${LEVELS.map((l,i) => `<i style="--k:${[0,13,26,62,80,97][i]}%">${l.pts*times}</i>`).join('')}${tag ? `<u id="pin"><em>${tag}</em></u>` : ''}</div></div>`;
+// Slide the pin from popular to where the song sits, counting points up on the way
+function land(turn, pos, n, lv, times, done){
+  const from = lv ? LEVELS[lv-1].to : 0, to = lv<LEVELS.length-1 ? LEVELS[lv].to : 110, d = Math.min(to,depth(pos,n)), end = (lv+Math.min(.88,Math.max(.12,(d-from)/(to-from))))/LEVELS.length;
+  const pin = $('pin'), zones = [...$('bar').querySelectorAll('i')], calm = matchMedia('(prefers-reduced-motion:reduce)').matches, ms = calm ? 0 : 700+lv*260, t0 = performance.now(); let was = -1;
+  const step = now => { if (turn!==run || !pin.isConnected) return; const p = ms ? Math.min(1,Math.max(0,now-t0)/ms) : 1, x = end*(1-(1-p)**3), z = Math.min(lv,Math.floor(x*LEVELS.length));
+    pin.style.left = x*100+'%'; pin.style.setProperty('--x',x*100); if (z!==was) { was = z; zones.forEach((el,i) => el.classList.toggle('hit',i===z)); $('won').textContent = LEVELS[z].pts*times; $('lv').textContent = LEVELS[z].name; }
+    if (p<1) return requestAnimationFrame(step); app.querySelector('.win').classList.add('pop'); pin.classList.add('set'); done(); if (lv>=4 && !calm) burst(lv===5?46:22); };
+  step(t0); requestAnimationFrame(step);
+}
+function burst(count){
+  const box = $('won').getBoundingClientRect(), colors = Object.values(GENRES).map(x => x.color);
+  for (let i=0;i<count;i++) { const s = document.createElement('i'); s.className = 'bit'; s.style.cssText = `left:${box.left+box.width/2}px;top:${box.top+box.height/2}px;background:${i%3 ? colors[i%6] : '#141210'}`; document.body.append(s);
+    const a = Math.random()*6.283, r = 90+Math.random()*190; s.animate([{transform:'translate(0,0)'},{transform:`translate(${Math.cos(a)*r}px,${Math.sin(a)*r-60}px) rotate(${r*2}deg)`,opacity:1,offset:.6},{transform:`translate(${Math.cos(a)*r*1.1}px,${Math.sin(a)*r+160}px) rotate(${r*4}deg)`,opacity:0}],{duration:1100+Math.random()*500,easing:'cubic-bezier(.15,.7,.4,1)'}).onfinish = () => s.remove(); }
+}
+// ---- Ranks for a set of five
+const RANKS = [[0,'Casual listener'],[200,'Fan'],[450,'Collector'],[750,'Selector'],[1050,'Crate digger'],[1300,'Legend']];
+const rankOf = t => RANKS.findLastIndex ? RANKS.findLastIndex(r => t>=r[0]) : RANKS.filter(r => t>=r[0]).length-1;
+function goal(t){ const left = ROUNDS-g.res.length, next = RANKS[rankOf(t)+1]; if (g.beat!=null && t<=g.beat && left) return `${g.beat-t+1} more to beat your friend.`; return next && left ? `<b>${next[0]-t} more</b> to reach ${next[1]}.` : `You're a <b>${RANKS[rankOf(t)][1]}</b>.`; }
 
 // ---- Results
-const share = () => `Banger: ${GENRES[g.genre].name} ${g.day ? '#'+g.day : g.beat!=null ? 'challenge' : 'practice'}\n${g.res.map(r => r.l<0 ? '⬛' : LEVELS[r.l].e).join('')}\n${total(g.res)} of 1500${location.protocol==='https:' ? '\n'+location.origin+location.pathname : ''}`;
+const ladder = t => { const k = rankOf(t), next = RANKS[k+1]; return `<h2>${RANKS[k][1]}</h2><div class="ladder" role="img" aria-label="${t} of 1500 points"><div style="width:${t/15}%"></div>${RANKS.slice(1).map(r => `<i style="left:${r[0]/15}%"></i>`).join('')}</div><p class="small">${next ? `${next[0]-t} more points for ${next[1]}.` : 'The highest rank there is.'}</p>`; };
+const share = () => `Banger: ${GENRES[g.genre].name} ${g.day ? '#'+g.day : g.beat!=null ? 'challenge' : 'practice'}\n${g.res.map(r => r.l<0 ? '⬛' : LEVELS[r.l].e).join('')}\n${total(g.res)} of 1500, ${RANKS[rankOf(total(g.res))][1]}${location.protocol==='https:' ? '\n'+location.origin+location.pathname : ''}`;
 function results(){
   run++; hush(); clearInterval(ticker); const t = total(g.res), best = [...g.res].filter(r => r.l>=0).sort((a,b) => b.l-a.l || b.p-a.p)[0], genre = g.genre, can = g.res.every(r => r.ref);
-  app.className = 'results'; app.innerHTML = `<div class="top"><button id="back" class="quiet">All genres</button><span>${esc(GENRES[genre].name)} ${g.day ? '#'+g.day : g.beat!=null ? 'challenge' : 'practice'}</span></div><h1>${t}</h1><p>${g.beat==null ? 'out of 1500.' : t>g.beat ? `You win. Your friend scored ${g.beat}.` : t===g.beat ? `A tie, ${t} each.` : `Your friend wins with ${g.beat}.`}${best ? ` Deepest pick: "${esc(best.d)}" by ${esc(best.a)}.` : ''}</p>
+  app.className = 'results'; app.innerHTML = `<div class="top"><button id="back" class="quiet">All genres</button><span>${esc(GENRES[genre].name)} ${g.day ? '#'+g.day : g.beat!=null ? 'challenge' : 'practice'}</span></div><h1>${t}</h1>${ladder(t)}<p class="lead">${g.beat==null ? '' : t>g.beat ? `You win. Your friend scored ${g.beat}.` : t===g.beat ? `A tie, ${t} each.` : `Your friend wins with ${g.beat}.`}${best ? ` Deepest pick: "${esc(best.d)}" by ${esc(best.a)}.` : ''}</p>
   <div class="go">${can ? '<button id="duel" class="main">Challenge a friend</button>' : ''}<button id="copy" class="${can?'second':'main'}">Copy result</button><button id="free" class="second">Practice ${esc(GENRES[genre].name)}</button></div>
   <ol>${g.res.map(r => `<li>${/^https:\/\//.test(r.c)?`<img src="${esc(r.c)}" alt="" loading="lazy">`:''}<div><b>${r.d ? r.id>0 ? `<a href="https://www.deezer.com/track/${+r.id}" target="_blank" rel="noopener">${esc(r.d)}</a>` : esc(r.d) : 'No answer'}</b><span>${esc(r.a)}. ${r.s<CLIPS.length ? `Named "${esc(r.h)}"` : `Missed "${esc(r.h)}"`}${r.l>=0 ? `. ${LEVELS[r.l].name}` : ''}</span></div><b>${r.score}</b></li>`).join('')}</ol>${g.day ? '<p class="small">New songs in every genre at midnight.</p>' : ''}`;
   $('back').onclick = home; $('free').onclick = () => { unlock(); start(genre,0); };
