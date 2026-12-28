@@ -47,7 +47,8 @@ function titleGap(typed, title, artist){
 }
 
 // ---- Finding songs
-const JUNK = /karaoke|tribute|made famous|originally performed|in the style of|workout|lullaby|8-?bit|piano version/i, enc = encodeURIComponent;
+const SKIT = /^(the )?(intro|outro|interlude|skit|prelude|introduction|freestyle|untitled|commentary)( \d+)?$/;
+const JUNK = /karaoke|tribute|made famous|originally performed|in the style of|workout|lullaby|8-?bit|piano version|commentary|voice memo/i, enc = encodeURIComponent;
 const picture = t => (t.album&&(t.album.cover_big||t.album.cover_medium))||'';
 const asSong = (s,t,artist) => ({id:t.id, ref:s.ref, title:nice(s.title), full:t.title, artist:artist.name, artistId:artist.id, preview:t.preview, cover:picture(t)});
 // The song may be filed under another main artist, with ours as a guest or remixer
@@ -77,6 +78,7 @@ async function catalogue(id){
 // Is this a different song by the same artist? -> {hit:{title,pos,...}} | {same:true} | {}
 async function dig(song, list, text){
   if (titleGap(text,song.title,song.artist)===0 || titleGap(text,song.full,song.artist)===0) return {same:true};
+  if (SKIT.test(norm(text).replace(new RegExp(` (by )?${norm(song.artist)}$`),''))) return {skit:true};
   const best = l => l.map(t => ({t, d:titleGap(text,t.full,song.artist)})).filter(x => x.d<9).sort((a,b) => a.d-b.d)[0];
   const isHeard = t => flat(core(t.full))===flat(core(song.full)), hit = best(list); if (hit && hit.d===0) return isHeard(hit.t) ? {same:true} : {hit:hit.t};
   const said = readings(text,song.artist).length ? norm(text) : text, seek = await Promise.all([deezer(`search?limit=50&q=${enc(`artist:"${song.artist}" track:"${said}"`)}`), deezer(`search?limit=50&q=${enc(song.artist+' '+said)}`)].map(p => p.catch(() => null)));

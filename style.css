@@ -148,7 +148,16 @@ li div{flex:1;overflow-wrap:anywhere}li div span{display:block;font-size:14.5px;
 li b{font-weight:800}li>b{font-size:24px;font-weight:900;font-variant-numeric:tabular-nums}
 .stats ol{margin-top:24px}.stats h1{font-size:clamp(46px,14vw,110px)}
 .stats li i{width:34px;height:40px;border-radius:4px;flex:none;box-shadow:inset 0 2px 0 #fff9,3px 4px 0 #0003}
+.next{max-width:560px;margin:0 0 30px}.next h2{font-size:26px;margin-bottom:18px}
+.next>div{display:flex;gap:12px;perspective:900px}.next .band{margin:0;min-height:74px;padding:8px 14px;border-radius:5px;flex:1 1 0;animation:none;box-shadow:inset 0 2px 0 #fffa,0 8px 0 color-mix(in srgb,var(--b) 55%,#000),0 18px 20px #0003}
+.next .band b{font-size:clamp(21px,6.4vw,34px)}.next .band::before,.next .band::after{display:none}.next .small{margin-top:22px}
+.rack{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:20px 14px;max-width:760px;margin:20px 0 30px}
+.rec{display:block;text-decoration:none;font-size:13.5px;line-height:1.25;overflow-wrap:anywhere}
+.rec img{display:block;width:100%;aspect-ratio:1;object-fit:cover;margin-bottom:12px;background:#1b1816;border-radius:3px;box-shadow:1px 1px 0 #6d665c,2px 2px 0 #6d665c,3px 3px 0 #6d665c,4px 4px 0 #6d665c,5px 5px 0 #6d665c,10px 12px 14px #0003}
+.rec.gem img{outline:4px solid #f2553d;outline-offset:-4px}
+.rec b,.rec span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.rec span{-webkit-line-clamp:1}
 .page{max-width:680px!important}.page h1{font-size:clamp(50px,15vw,110px);margin:22px 0 24px -.03em}
 .page h2{font-size:24px;margin:30px 0 6px}.page p{margin-bottom:12px}
 @media(min-width:820px){.play{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:auto 1fr;gap:0 56px;align-items:center}.play .top{grid-column:1/-1}.sleeve,.dig .sleeve{--s:min(28vw,330px);--d:18px}.desk{width:100%}}
 @media(prefers-reduced-motion:reduce){*,*::before{animation:none!important;transition:none!important}.sway{transform:rotateX(7deg) rotateY(-20deg)}}
+.results .banger{display:table;margin:14px 0 30px}
