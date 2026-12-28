@@ -47,13 +47,24 @@ function titleGap(typed, title, artist){
 // ---- Finding songs
 const JUNK = /karaoke|tribute|made famous|originally performed|in the style of|workout|lullaby|8-?bit|piano version/i, enc = encodeURIComponent;
 const picture = t => (t.album&&(t.album.cover_big||t.album.cover_medium))||'';
+const asSong = (s,t,artist) => ({id:t.id, ref:s.ref, title:nice(s.title), full:t.title, artist:artist.name, artistId:artist.id, preview:t.preview, cover:picture(t)});
+// The song may be filed under another main artist, with ours as a guest or remixer
+async function findShared(s, rows){
+  const is = a => gap(flat(a.name),flat(s.artist))===0;
+  for (const {t} of rows.slice(0,5)) { const f = await deezer('track/'+t.id).catch(() => null), c = f && (f.contributors||[]).find(is); if (c) return asSong(s,t,c); }
+  const remix = rows.find(({t}) => flat(t.title).includes(flat(s.artist))); if (!remix) return null;
+  const a = ((await deezer('search/artist?limit=10&q='+enc(s.artist))).data||[]).filter(is).sort((a,b) => b.nb_fan-a.nb_fan)[0]; return a ? asSong(s,remix.t,a) : null;
+}
 async function findSong(s){
   const good = l => (l.data||[]).filter(t => t.preview && t.artist && !JUNK.test(t.title+' '+t.artist.name+' '+(t.album?t.album.title:'')) && gap(flat(core(t.title)),flat(core(s.title)))<9)
     .map(t => ({t, off:(gap(flat(t.artist.name),flat(s.artist))<9 ? 0 : 10)+(VERSION.test(t.title.replace(core(t.title),''))?1:0)})).sort((a,b) => a.off-b.off || (b.t.rank||0)-(a.t.rank||0));
   let l = good(await deezer(`search?limit=40&q=${enc(`artist:"${s.artist}" track:"${core(s.title)}"`)}`));
   if (!l.length || l[0].off>=10) l = l.concat(good(await deezer(`search?limit=40&q=${enc(s.artist+' '+core(s.title))}`))).sort((a,b) => a.off-b.off);
-  if (!l.length || l[0].off>=10) return null;
-  const t = l[0].t; return {id:t.id, ref:s.ref, title:nice(s.title), full:t.title, artist:t.artist.name, artistId:t.artist.id, preview:t.preview, cover:picture(t)};
+  if (!l.length || l[0].off>=10) {
+    if (s.also) l = l.concat(good(await deezer(`search?limit=40&q=${enc(s.also+' '+core(s.title))}`)));
+    return await findShared(s,l) || (s.also ? findSong({...s,artist:s.also,also:''}) : null);
+  }
+  return asSong(s,l[0].t,l[0].t.artist);
 }
 // The artist's songs from most to least played, one entry per song
 async function catalogue(id){
