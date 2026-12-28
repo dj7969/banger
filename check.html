@@ -1,5 +1,5 @@
 <!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Song check</title><style>body{font:14px/1.4 system-ui,sans-serif;margin:16px;max-width:700px}p{margin:4px 0}.n{color:#b00020}</style></head><body><h1 style="font-size:20px">Song check</h1><p id="s">Starting…</p><div id="o"></div>
-<script src="songs.js?v=1"></script><script src="music.js?v=1"></script><script>
+<script src="songs.js?v=2"></script><script src="music.js?v=2"></script><script>
 { const out = (t,c) => { const p = document.createElement('p'); p.textContent = t; p.className = c||''; document.getElementById('o').append(p); };
 (async () => { const l = Object.entries(GENRES).filter(([k]) => k!=='mix').flatMap(([k,g]) => g.songs.map(s => ({...s,k}))); let n = 0, ok = 0, first; const t = Date.now();
   const work = async () => { while (l[n]) { const s = l[n++]; document.getElementById('s').textContent = `Checking ${n} of ${l.length}`; try { const r = await findSong(s); if (r) { ok++; first = first||r; } else out(`Not found (${s.k}): ${s.title} by ${s.artist}`,'n'); } catch(e) { out(`${e.message} (${s.k}): ${s.title} by ${s.artist}`,'n'); } await wait(450); } };

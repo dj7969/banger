@@ -11,7 +11,8 @@ function shuffled(list, seed){
   for (let i=0;i<l.length;i++) { const set = l.slice(i-i%ROUNDS,i).map(s => s.artist); if (set.includes(l[i].artist)) { const j = l.findIndex((s,k) => k>i && !set.includes(s.artist)); if (j>0) [l[i],l[j]] = [l[j],l[i]]; } }
   return l;
 }
-function pickSet(genre, day){
+function pickSet(genre, day, fixed){
+  if (fixed) return {songs:fixed, spare:shuffled(GENRES[genre].songs)};
   const all = GENRES[genre].songs, per = Math.floor(all.length/ROUNDS); if (!day) { const l = shuffled(all); return {songs:l.slice(0,ROUNDS), spare:l.slice(ROUNDS)}; }
   const d = Math.max(0,day-1), l = shuffled(all, Math.floor(d/per)*7919+[...genre].reduce((n,c) => n*31+c.charCodeAt(0),7)), at = d%per*ROUNDS;
   return {songs:l.slice(at,at+ROUNDS), spare:[...l.slice(at+ROUNDS),...l.slice(0,at)]};
@@ -37,25 +38,49 @@ let g = null, run = 0, ticker;
 const leave = () => { run++; g = null; hush(); clearInterval(ticker); };
 const theme = genre => { document.documentElement.style.setProperty('--c',genre ? GENRES[genre].color : '#f4efe4'); document.querySelector('meta[name=theme-color]').content = genre ? GENRES[genre].color : '#f4efe4'; };
 const total = res => res.reduce((n,r) => n+r.score,0), daily = genre => { const d = load('day',{}); return d.n===today() ? d[genre] : null; };
+const streak = st => st.last>=today()-1 ? st.streak : 0;
 function home(){
-  leave(); theme(); const st = load('stats',{}), live = st.last>=today()-1 ? st.streak : 0;
-  app.className = 'home'; app.innerHTML = `<header><h1>Banger</h1><p>Hear it. Name it. Then go deeper.</p>${live>1?`<p class="small">${live} day streak</p>`:''}</header>
+  leave(); theme(); const live = streak(load('stats',{}));
+  app.className = 'home'; app.innerHTML = `<header><h1>Banger</h1><p>Hear it. Name it. Then go deeper.</p><p class="links">${live>1?`<span>${live} day streak</span>`:''}<button id="stats" class="quiet">Your stats</button><a class="quiet" href="about.html">About</a></p></header>
   <nav aria-label="Pick a genre">${Object.entries(GENRES).map(([k,x]) => { const d = daily(k); return `<button class="band" data-g="${k}" style="--b:${x.color}"><b>${esc(x.name)}</b><span>${d ? d.length>=ROUNDS ? `${total(d)} today` : `${d.length} of ${ROUNDS} played` : ''}</span></button>`; }).join('')}</nav>`;
-  app.querySelectorAll('.band').forEach(b => b.onclick = () => lobby(b.dataset.g)); scrollTo(0,0);
+  $('stats').onclick = stats; app.querySelectorAll('.band').forEach(b => b.onclick = () => lobby(b.dataset.g)); scrollTo(0,0);
+}
+// ---- Challenges. The link carries the genre, the five songs and the score to beat: #rock-3a-31-3k-3p-37-560
+const link = () => `${location.origin}${location.pathname}#${[g.genre,...g.res.map(r => r.ref),total(g.res)].join('-')}`;
+function readLink(){
+  const p = location.hash.slice(1).split('-'), genre = p[0], songs = p.slice(1,-1).map(r => Object.hasOwn(BYREF,r) ? BYREF[r] : null), beat = +p.at(-1);
+  return Object.hasOwn(GENRES,genre) && songs.length===ROUNDS && songs.every(Boolean) && Number.isInteger(beat) && beat>=0 && beat<=1500 ? {genre,songs,beat} : null;
+}
+function challenge({genre,songs,beat}){
+  leave(); warm(); theme(genre); app.className = 'lobby'; app.innerHTML = `<div class="top"><button id="back" class="quiet">All genres</button></div><h1>Beat ${beat}</h1><p class="lead">A friend scored ${beat} in ${esc(GENRES[genre].name)}. You get the same five songs.</p><div class="go"><button id="free" class="main">Take the challenge</button></div>${RULES}`;
+  const clear = () => history.replaceState(null,'',location.pathname); $('back').onclick = () => { clear(); home(); }; $('free').onclick = () => { clear(); unlock(); start(genre,0,{songs,beat}); }; scrollTo(0,0);
+}
+const RULES = `<dl><dt>Hear it</dt><dd>You get two seconds of a song. Need more? Longer clips are there, but they're worth less.</dd><dt>Name it</dt><dd>Type the title. Getting it early multiplies what comes next, up to three times.</dd><dt>Go deeper</dt><dd>Name another song by the same artist. The fewer people play it, the more it scores, and then you get to hear it.</dd></dl>
+  <p class="small">Clips and play counts come live from Deezer. What you type is sent there to check it. <a href="about.html">About and privacy</a></p>`;
+function stats(){
+  leave(); theme(); const st = load('stats',{}), by = st.g||{}, all = Object.values(by), n = all.reduce((s,x) => s+x.n,0);
+  app.className = 'lobby stats'; app.innerHTML = `<div class="top"><button id="back" class="quiet">All genres</button></div><h1>Your stats</h1>
+  <p class="lead">${n ? `${n} daily ${n===1?'set':'sets'} played. Streak: ${streak(st)}. Longest: ${st.max||st.streak||0}.` : 'Finish a daily set and your scores show up here.'}</p>${st.deep ? `<p class="lead">Deepest pull: "${esc(st.deep.d)}" by ${esc(st.deep.a)}, ${st.deep.p ? `number ${st.deep.p} in their most played` : 'too deep for their most played list'}.</p>` : ''}
+  <ol>${Object.entries(GENRES).map(([k,x]) => `<li><i style="background:${x.color}"></i><div><b>${esc(x.name)}</b><span>${by[k] ? `${by[k].n} played, average ${Math.round(by[k].sum/by[k].n)}` : 'Not played yet'}</span></div><b>${by[k] ? by[k].best : ''}</b></li>`).join('')}</ol><p class="small">Best score on the right. Stats are kept in this browser only.</p>`;
+  $('back').onclick = home; scrollTo(0,0);
+}
+function record(r, L){ // after every pull, and once more when a daily set ends
+  const st = load('stats',{}); if (r.l>=0 && (!st.deep || L.pts>st.deep.pts || (L.pts===st.deep.pts && (r.p||999)>(st.deep.p||999)))) st.deep = {d:r.d,a:r.a,p:r.p,pts:L.pts};
+  if (g.day && g.res.length===ROUNDS) { if (st.last!==g.day) { st.streak = st.last===g.day-1 ? st.streak+1 : 1; st.last = g.day; } st.max = Math.max(st.max||0,st.streak); const t = total(g.res), x = (st.g = st.g||{})[g.genre] = st.g[g.genre]||{n:0,sum:0,best:0}; x.n++; x.sum += t; x.best = Math.max(x.best,t); }
+  save('stats',st);
 }
 function lobby(genre){
   leave(); warm(); theme(genre); const x = GENRES[genre], d = daily(genre), done = d && d.length>=ROUNDS;
   app.className = 'lobby'; app.innerHTML = `<div class="top"><button id="back" class="quiet">All genres</button></div><h1>${esc(x.name)}</h1>
   <div class="go"><button id="day" class="main">${done ? "See today's result" : d&&d.length ? "Finish today" : "Play today"}</button><button id="free" class="second">Practice</button></div>
-  <dl><dt>Hear it</dt><dd>You get two seconds of a song. Need more? Longer clips are there, but they're worth less.</dd><dt>Name it</dt><dd>Type the title. Getting it early multiplies what comes next, up to three times.</dd><dt>Go deeper</dt><dd>Name another song by the same artist. The fewer people play it, the more it scores, and then you get to hear it.</dd></dl>
-  <p class="small">Clips and play counts come live from Deezer. What you type is sent there to check it.</p>`;
+  ${RULES}`;
   $('back').onclick = home; $('free').onclick = () => { unlock(); start(genre,0); };
   $('day').onclick = () => { unlock(); if (done) { g = {genre,day:today(),res:d}; results(); } else start(genre,today()); }; scrollTo(0,0);
 }
 
 // ---- A set
-function start(genre, day){
-  leave(); theme(genre); const {songs,spare} = pickSet(genre,day); g = {genre, day, songs, spare, res:day ? [...(daily(genre)||[])] : [], ready:[]}; prepare(g,g.res.length); round();
+function start(genre, day, duel){
+  leave(); theme(genre); const {songs,spare} = pickSet(genre,day,duel&&duel.songs); g = {genre, day, beat:duel&&duel.beat, songs, spare, res:day ? [...(daily(genre)||[])] : [], ready:[]}; prepare(g,g.res.length); round();
 }
 // Fetch a round's song and its artist's list ahead of time. A song that can't be found is swapped for a spare.
 function prepare(game, i){
@@ -103,8 +128,9 @@ function reveal(me, {song,list}, step){
 }
 function score({song,list}, step, hit){
   const n = list.length, lv = hit ? levelFor(hit.pos,n) : -1, L = LEVELS[lv], times = TIMES[step], pts = hit ? L.pts*times : 0;
-  g.res.push({h:song.title,a:song.artist,c:hit&&hit.cover||song.cover,s:step,d:hit?hit.title:'',p:hit?hit.pos:0,l:lv,score:pts});
-  if (g.day) { const d = load('day',{}), now = d.n===g.day ? d : {n:g.day}; now[g.genre] = g.res; save('day',now); if (g.res.length===ROUNDS) { const st = load('stats',{}); if (st.last!==g.day) save('stats',{last:g.day, streak:st.last===g.day-1 ? st.streak+1 : 1}); } }
+  const row = {ref:song.ref, id:hit&&hit.id||0, h:song.title,a:song.artist,c:hit&&hit.cover||song.cover,s:step,d:hit?hit.title:'',p:hit?hit.pos:0,l:lv,score:pts}; g.res.push(row);
+  if (g.day) { const d = load('day',{}), now = d.n===g.day ? d : {n:g.day}; now[g.genre] = g.res; save('day',now); }
+  record(row,L);
   if (hit) { play(hit.preview||song.preview); if (hit.cover) cover(hit.cover,`${hit.title} by ${song.artist}`); }
   const at = hit ? hit.pos || n+1 : 0, bars = Math.min(n+1,120), heard = list.find(t => flat(core(t.full))===flat(core(song.full))), x = p => Math.min(bars-1,Math.round((p-1)/n*(bars-1)));
   const deeper = list.filter(t => t.pos>Math.max(at,n*.5) && t.preview), tip = deeper[Math.floor(deeper.length*.6)];
@@ -117,14 +143,18 @@ function score({song,list}, step, hit){
 }
 
 // ---- Results
-const share = () => `Banger: ${GENRES[g.genre].name} ${g.day ? '#'+g.day : 'practice'}\n${g.res.map(r => r.l<0 ? '⬛' : LEVELS[r.l].e).join('')}\n${total(g.res)} of 1500${location.protocol==='https:' ? '\n'+location.origin+location.pathname : ''}`;
+const share = () => `Banger: ${GENRES[g.genre].name} ${g.day ? '#'+g.day : g.beat!=null ? 'challenge' : 'practice'}\n${g.res.map(r => r.l<0 ? '⬛' : LEVELS[r.l].e).join('')}\n${total(g.res)} of 1500${location.protocol==='https:' ? '\n'+location.origin+location.pathname : ''}`;
 function results(){
-  run++; hush(); clearInterval(ticker); const t = total(g.res), best = [...g.res].filter(r => r.l>=0).sort((a,b) => b.l-a.l || b.p-a.p)[0], genre = g.genre;
-  app.className = 'results'; app.innerHTML = `<div class="top"><button id="back" class="quiet">All genres</button><span>${esc(GENRES[genre].name)} ${g.day ? '#'+g.day : 'practice'}</span></div><h1>${t}</h1><p>out of 1500.${best ? ` Deepest pull: "${esc(best.d)}" by ${esc(best.a)}.` : ''}</p>
-  <div class="go"><button id="copy" class="main">Copy result</button><button id="free" class="second">Practice ${esc(GENRES[genre].name)}</button></div>
-  <ol>${g.res.map(r => `<li>${/^https:\/\//.test(r.c)?`<img src="${esc(r.c)}" alt="" loading="lazy">`:''}<div><b>${r.d ? esc(r.d) : 'No pull'}</b><span>${esc(r.a)}. ${r.s<CLIPS.length ? `Named "${esc(r.h)}" in ${CLIPS[r.s]}s` : `Missed "${esc(r.h)}"`}${r.l>=0 ? `. ${LEVELS[r.l].name}` : ''}</span></div><b>${r.score}</b></li>`).join('')}</ol>${g.day ? '<p class="small">New songs in every genre at midnight.</p>' : ''}`;
+  run++; hush(); clearInterval(ticker); const t = total(g.res), best = [...g.res].filter(r => r.l>=0).sort((a,b) => b.l-a.l || b.p-a.p)[0], genre = g.genre, can = g.res.every(r => r.ref);
+  app.className = 'results'; app.innerHTML = `<div class="top"><button id="back" class="quiet">All genres</button><span>${esc(GENRES[genre].name)} ${g.day ? '#'+g.day : g.beat!=null ? 'challenge' : 'practice'}</span></div><h1>${t}</h1><p>${g.beat==null ? 'out of 1500.' : t>g.beat ? `You win. Your friend scored ${g.beat}.` : t===g.beat ? `A tie, ${t} each.` : `Your friend wins with ${g.beat}.`}${best ? ` Deepest pull: "${esc(best.d)}" by ${esc(best.a)}.` : ''}</p>
+  <div class="go">${can ? '<button id="duel" class="main">Challenge a friend</button>' : ''}<button id="copy" class="${can?'second':'main'}">Copy result</button><button id="free" class="second">Practice ${esc(GENRES[genre].name)}</button></div>
+  <ol>${g.res.map(r => `<li>${/^https:\/\//.test(r.c)?`<img src="${esc(r.c)}" alt="" loading="lazy">`:''}<div><b>${r.d ? r.id>0 ? `<a href="https://www.deezer.com/track/${+r.id}" target="_blank" rel="noopener">${esc(r.d)}</a>` : esc(r.d) : 'No pull'}</b><span>${esc(r.a)}. ${r.s<CLIPS.length ? `Named "${esc(r.h)}" in ${CLIPS[r.s]}s` : `Missed "${esc(r.h)}"`}${r.l>=0 ? `. ${LEVELS[r.l].name}` : ''}</span></div><b>${r.score}</b></li>`).join('')}</ol>${g.day ? '<p class="small">New songs in every genre at midnight.</p>' : ''}`;
   $('back').onclick = home; $('free').onclick = () => { unlock(); start(genre,0); };
-  $('copy').onclick = async () => { const s = share(); try { await navigator.clipboard.writeText(s); $('copy').textContent = 'Copied'; } catch(e) { const a = document.createElement('textarea'); a.value = s; document.body.append(a); a.select(); const ok = document.execCommand('copy'); a.remove(); $('copy').textContent = ok ? 'Copied' : 'Couldn\'t copy'; } }; scrollTo(0,0);
+  if (can) $('duel').onclick = async () => { const text = `I scored ${t} in ${GENRES[genre].name} on Banger. Same five songs, your turn.`; if (navigator.share) { try { await navigator.share({text,url:link()}); return; } catch(e) { if (e.name==='AbortError') return; } } copy($('duel'),text+'\n'+link(),'Link copied'); };
+  $('copy').onclick = () => copy($('copy'),share(),'Copied'); scrollTo(0,0);
 }
-home();
+async function copy(btn, s, done){ try { await navigator.clipboard.writeText(s); btn.textContent = done; } catch(e) { const a = document.createElement('textarea'); a.value = s; document.body.append(a); a.select(); const ok = document.execCommand('copy'); a.remove(); btn.textContent = ok ? done : "Couldn't copy"; } }
+function boot(){ const c = readLink(); c ? challenge(c) : home(); }
+addEventListener('hashchange',() => { const c = readLink(); if (c) challenge(c); });
+boot();
 }

@@ -53,12 +53,12 @@ async function findSong(s){
   let l = good(await deezer(`search?limit=40&q=${enc(`artist:"${s.artist}" track:"${core(s.title)}"`)}`));
   if (!l.length || l[0].off>=10) l = l.concat(good(await deezer(`search?limit=40&q=${enc(s.artist+' '+core(s.title))}`))).sort((a,b) => a.off-b.off);
   if (!l.length || l[0].off>=10) return null;
-  const t = l[0].t; return {title:nice(s.title), full:t.title, artist:t.artist.name, artistId:t.artist.id, preview:t.preview, cover:picture(t)};
+  const t = l[0].t; return {id:t.id, ref:s.ref, title:nice(s.title), full:t.title, artist:t.artist.name, artistId:t.artist.id, preview:t.preview, cover:picture(t)};
 }
 // The artist's songs from most to least played, one entry per song
 async function catalogue(id){
-  const pages = await Promise.all([deezer(`artist/${id}/top?limit=100`), deezer(`artist/${id}/top?limit=100&index=100`).catch(() => ({data:[]}))]), seen = new Map();
-  for (const t of pages.flatMap(p => p.data||[])) { if (!t.title || JUNK.test(t.title)) continue; const k = flat(core(t.title)), had = seen.get(k); if (had) { if (!had.preview) had.preview = t.preview; continue; } seen.set(k,{title:nice(t.title), full:t.title, preview:t.preview||'', cover:picture(t)}); }
+  const pages = await Promise.all([deezer(`artist/${id}/top?limit=100`), ...[100,200].map(n => deezer(`artist/${id}/top?limit=100&index=${n}`).catch(() => ({data:[]})))]), seen = new Map();
+  for (const t of pages.flatMap(p => p.data||[])) { if (!t.title || JUNK.test(t.title)) continue; const k = flat(core(t.title)), had = seen.get(k); if (had) { if (!had.preview) had.preview = t.preview; continue; } seen.set(k,{id:t.id, title:nice(t.title), full:t.title, preview:t.preview||'', cover:picture(t)}); }
   return [...seen.values()].map((t,i) => ({...t, pos:i+1}));
 }
 // Is this a different song by the same artist? -> {hit:{title,pos,...}} | {same:true} | {}
