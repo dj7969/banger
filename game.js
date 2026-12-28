@@ -61,10 +61,11 @@ const streak = st => st.last>=today()-1 ? st.streak : 0;
 function home(){
   leave(); theme(); const live = streak(load('stats',{}));
   app.className = 'home'; app.innerHTML = `<header><h1>Banger</h1><p>Hear it. Name it. Go niche.</p><p class="links">${live>1?`<span>${live} day streak</span>`:''}<button id="stats" class="quiet">Your crate</button><a class="quiet" href="about.html">About</a></p></header>
-  <nav aria-label="Pick a genre">${Object.entries(GENRES).map(([k,x],i) => { const d = daily(k); return `<button class="band" data-g="${k}" style="--b:${x.color};--i:${i}"><b>${esc(x.name)}</b><span class="done">${d ? d.length>=ROUNDS ? `${total(d)} today` : `${d.length} of ${ROUNDS} played` : ''}</span></button>`; }).join('')}</nav>`;
+  <nav aria-label="Pick a genre" style="--n:${Object.keys(GENRES).length-1}">${Object.entries(GENRES).map(([k,x],i) => { const d = daily(k); return `<button class="band" data-g="${k}" style="--b:${x.color};--i:${i}"><b>${esc(x.name)}</b><span class="done">${d ? d.length>=ROUNDS ? `${total(d)} today` : `${d.length} of ${ROUNDS} played` : esc(x.note||'')}</span></button>`; }).join('')}</nav>`;
   $('stats').onclick = stats; scrollTo(0,0);
   // A sleeve lifts when pressed and can slide out from under the finger, so what counts is the one that was pressed
-  const nav = app.querySelector('nav'); let down = null; nav.onpointerdown = e => { down = e.target.closest('.band'); }; nav.onclick = e => { const b = down || e.target.closest('.band'); down = null; if (b) lobby(b.dataset.g); };
+  const nav = app.querySelector('nav'); at = e => e.target.closest('.band') || [...nav.children].reverse().find(b => b.offsetTop-nav.firstElementChild.offsetTop<=e.clientY-nav.getBoundingClientRect().top-8); let down = null; // a lifted sleeve leaves a gap, which still counts as that sleeve
+  nav.onpointerdown = e => { down = at(e); }; nav.onclick = e => { const b = down || at(e); down = null; if (b) lobby(b.dataset.g); };
 }
 // ---- Challenges. The link carries the genre, the five songs and the score to beat: #2-rock-3a-31-3k-3p-37-560
 const link = () => `${location.origin}${location.pathname}#2-${[g.genre,...g.res.map(r => r.ref),total(g.res)].join('-')}`;
@@ -96,7 +97,7 @@ function record(r, L){ // after every pull, and once more when a daily set ends
 function lobby(genre){
   leave(); warm(); theme(genre); mark('lobby',genre); const x = GENRES[genre], d = daily(genre), done = d && d.length>=ROUNDS;
   if (!done) { ahead = make(genre,today()); prepare(ahead,ahead.res.length)?.catch(() => {}); } // so the first clip is ready when they tap Play
-  app.className = 'lobby'; app.innerHTML = `<div class="top"><button id="back" class="quiet">All genres</button></div><h1>${esc(x.name)}</h1>
+  app.className = 'lobby'; app.innerHTML = `<div class="top"><button id="back" class="quiet">All genres</button></div><h1>${esc(x.name)}</h1>${x.note ? `<p class="lead">${esc(x.note)}</p>` : ''}
   <div class="go"><button id="day" class="main">${done ? "See today's result" : d&&d.length ? "Finish today" : "Play today"}</button><button id="free" class="second">Practice</button></div>
   <p class="until">New songs in <b>${until()}</b></p>${RULES}`;
   $('back').onclick = () => back(true); $('free').onclick = () => { unlock(); start(genre,0); };
