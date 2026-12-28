@@ -160,7 +160,7 @@ function land(turn, pos, n, lv, done){
   const pin = $('pin'), zones = [...$('bar').querySelectorAll('i')], calm = matchMedia('(prefers-reduced-motion:reduce)').matches, ms = calm ? 0 : 700+lv*260, t0 = performance.now(); let was = -1;
   const step = now => { if (turn!==run || !pin.isConnected) return; const p = ms ? Math.min(1,Math.max(0,now-t0)/ms) : 1, x = end*(1-(1-p)**3), z = Math.min(lv,Math.floor(x*LEVELS.length));
     pin.style.left = x*100+'%'; pin.style.setProperty('--x',x*100); if (z!==was) { was = z; zones.forEach((el,i) => el.classList.toggle('hit',i===z)); $('won').textContent = LEVELS[z].pts; $('lv').textContent = LEVELS[z].name; }
-    if (p<1) return requestAnimationFrame(step); app.querySelector('.win').classList.add('pop'); pin.classList.add('set'); done(); if (lv>=4 && !calm) burst(lv===5?46:22); };
+    if (p<1) return requestAnimationFrame(step); app.querySelector('.win').classList.add('pop'); pin.classList.add('set'); done(); if (lv===5) { $('lv').textContent = "That's a banger!"; $('lv').classList.add('banger'); } if (lv>=4 && !calm) burst(lv===5?70:22); };
   step(t0); requestAnimationFrame(step);
 }
 function burst(count){
@@ -169,7 +169,7 @@ function burst(count){
     const a = Math.random()*6.283, r = 90+Math.random()*190; s.animate([{transform:'translate(0,0)'},{transform:`translate(${Math.cos(a)*r}px,${Math.sin(a)*r-60}px) rotate(${r*2}deg)`,opacity:1,offset:.6},{transform:`translate(${Math.cos(a)*r*1.1}px,${Math.sin(a)*r+160}px) rotate(${r*4}deg)`,opacity:0}],{duration:1100+Math.random()*500,easing:'cubic-bezier(.15,.7,.4,1)'}).onfinish = () => s.remove(); }
 }
 // ---- Ranks for a set of five
-const RANKS = [[0,'Casual listener'],[200,'Fan'],[400,'Collector'],[600,'Selector'],[750,'Crate digger'],[900,'Legend']];
+const RANKS = [[0,'Casual listener'],[200,'Fan'],[400,'Collector'],[600,'Selector'],[750,'Crate digger'],[900,'Banger']];
 const rankOf = t => RANKS.findLastIndex ? RANKS.findLastIndex(r => t>=r[0]) : RANKS.filter(r => t>=r[0]).length-1;
 function goal(t){ const left = ROUNDS-g.res.length, next = RANKS[rankOf(t)+1]; if (g.beat!=null && t<=g.beat && left) return `${g.beat-t+1} more to beat your friend.`; return next && left ? `<b>${next[0]-t} more</b> to reach ${next[1]}.` : `You're a <b>${RANKS[rankOf(t)][1]}</b>.`; }
 
