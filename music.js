@@ -1,0 +1,84 @@
+// Finds songs and checks answers against Deezer's live catalogue.
+// Deezer only answers web pages through script tags, so those run in a sealed frame that can't touch the game.
+let frame, seq = 0; const waiting = new Map();
+function warm(){
+  if (frame) return; frame = document.createElement('iframe'); frame.setAttribute('sandbox','allow-scripts'); frame.hidden = true; frame.title = 'Music lookup';
+  frame.ready = new Promise(ok => frame.onload = ok);
+  frame.srcdoc = `<script>onmessage=e=>{const{id,url}=e.data,s=document.createElement('script'),n='cb'+id;window[n]=d=>{parent.postMessage({id,d},'*');delete window[n];s.remove()};s.onerror=()=>parent.postMessage({id,d:null},'*');s.src=url+(url.includes('?')?'&':'?')+'output=jsonp&callback='+n;document.head.append(s)}<\/script>`;
+  addEventListener('message', e => { if (e.source!==frame.contentWindow || !e.data) return; const f = waiting.get(e.data.id); if (f) { waiting.delete(e.data.id); f(e.data.d); } });
+  document.body.append(frame);
+}
+const wait = ms => new Promise(ok => setTimeout(ok,ms));
+async function deezer(path, tries = 3){
+  warm(); await frame.ready; const id = ++seq;
+  const d = await new Promise(ok => { waiting.set(id,ok); setTimeout(() => { if (waiting.delete(id)) ok(null); },7000); frame.contentWindow.postMessage({id,url:'https://api.deezer.com/'+path},'*'); });
+  if (d && !d.error) return d;
+  if (tries>1 && (!d || d.error.code===4)) { await wait(d?1500:400); return deezer(path,tries-1); } // code 4 = too many requests
+  throw Error(d ? 'Deezer: '+(d.error.message||d.error.type) : 'Deezer did not answer');
+}
+
+// ---- Comparing titles
+const NUM = {zero:0,one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,mister:'mr',and:''};
+const norm = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\$/g,'s').replace(/['’‘`´]/g,'').replace(/ø/g,'o').replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+const flat = s => norm(s).replace(/^(the|a) (?=.)/,'').split(' ').map(w => Object.hasOwn(NUM,w) ? NUM[w] : w).join('');
+const noFeat = s => s.replace(/\s*[([](feat|ft|with)\b[^)\]]*[)\]]/gi,'').replace(/\s+(feat|ft)\.? .*$/i,'');
+const VERSION = /\b(remaster|remastered|version|edit|mix|remix|live|mono|stereo|acoustic|demo|deluxe|explicit|clean|bonus|single|instrumental|from|soundtrack)\b/i;
+const core = s => { const t = noFeat(s).replace(/\s+-\s+([^-]*)$/,(m,x) => VERSION.test(x)?'':m), u = t.replace(/\s*[([][^)\]]*[)\]]\s*/g,' ').trim(); return u || t.trim() || s; };
+const nice = s => noFeat(s).replace(/\s*[([][^)\]]*[)\]]/g,m => VERSION.test(m)?'':m).replace(/\s+-\s+([^-]*)$/,(m,x) => VERSION.test(x)?'':m).trim() || s;
+function dist(a,b,max){
+  if (Math.abs(a.length-b.length)>max) return max+1; let p = Array.from({length:b.length+1},(_,i) => i), pp;
+  for (let i=1;i<=a.length;i++) { const c = [i]; for (let j=1;j<=b.length;j++) { c[j] = Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]===b[j-1]?0:1)); if (i>1&&j>1&&a[i-1]===b[j-2]&&a[i-2]===b[j-1]) c[j] = Math.min(c[j],pp[j-2]+1); } pp = p; p = c; }
+  return p[b.length];
+}
+const digits = s => s.replace(/\D/g,'');
+// 0 = same, 1 or 2 = small typo, 9 = different
+function gap(a,b){ if (!a || !b) return 9; if (a===b) return 0; const n = Math.min(a.length,b.length), max = n>=9?2:n>=5?1:0; if (!max || digits(a)!==digits(b)) return 9; const d = dist(a,b,max); return d<=max?d:9; }
+// What the player may have meant: the words as typed, and without "by Artist"
+function readings(typed, artist){
+  const t = norm(typed), a = norm(artist), out = [t, t.replace(/ by .*$/,'')];
+  for (const cut of [' by '+a,' '+a]) if (t.endsWith(cut)) out.push(t.slice(0,-cut.length)); if (t.startsWith(a+' ')) out.push(t.slice(a.length+1));
+  return [...new Set(out.map(flat))].filter(Boolean);
+}
+function titleGap(typed, title, artist){
+  const forms = [...new Set([core(title),nice(title),noFeat(title)].map(flat))]; let best = 9;
+  for (const t of readings(typed,artist)) for (const f of forms) best = Math.min(best,gap(t,f)); return best;
+}
+
+// ---- Finding songs
+const JUNK = /karaoke|tribute|made famous|originally performed|in the style of|workout|lullaby|8-?bit|piano version/i, enc = encodeURIComponent;
+const picture = t => (t.album&&(t.album.cover_big||t.album.cover_medium))||'';
+async function findSong(s){
+  const good = l => (l.data||[]).filter(t => t.preview && t.artist && !JUNK.test(t.title+' '+t.artist.name+' '+(t.album?t.album.title:'')) && gap(flat(core(t.title)),flat(core(s.title)))<9)
+    .map(t => ({t, off:(gap(flat(t.artist.name),flat(s.artist))<9 ? 0 : 10)+(VERSION.test(t.title.replace(core(t.title),''))?1:0)})).sort((a,b) => a.off-b.off || (b.t.rank||0)-(a.t.rank||0));
+  let l = good(await deezer(`search?limit=40&q=${enc(`artist:"${s.artist}" track:"${core(s.title)}"`)}`));
+  if (!l.length || l[0].off>=10) l = l.concat(good(await deezer(`search?limit=40&q=${enc(s.artist+' '+core(s.title))}`))).sort((a,b) => a.off-b.off);
+  if (!l.length || l[0].off>=10) return null;
+  const t = l[0].t; return {title:nice(s.title), full:t.title, artist:t.artist.name, artistId:t.artist.id, preview:t.preview, cover:picture(t)};
+}
+// The artist's songs from most to least played, one entry per song
+async function catalogue(id){
+  const pages = await Promise.all([deezer(`artist/${id}/top?limit=100`), deezer(`artist/${id}/top?limit=100&index=100`).catch(() => ({data:[]}))]), seen = new Map();
+  for (const t of pages.flatMap(p => p.data||[])) { if (!t.title || JUNK.test(t.title)) continue; const k = flat(core(t.title)), had = seen.get(k); if (had) { if (!had.preview) had.preview = t.preview; continue; } seen.set(k,{title:nice(t.title), full:t.title, preview:t.preview||'', cover:picture(t)}); }
+  return [...seen.values()].map((t,i) => ({...t, pos:i+1}));
+}
+// Is this a different song by the same artist? -> {hit:{title,pos,...}} | {same:true} | {}
+async function dig(song, list, text){
+  if (titleGap(text,song.title,song.artist)===0 || titleGap(text,song.full,song.artist)===0) return {same:true};
+  const best = l => l.map(t => ({t, d:titleGap(text,t.full,song.artist)})).filter(x => x.d<9).sort((a,b) => a.d-b.d)[0];
+  const isHeard = t => flat(core(t.full))===flat(core(song.full)), hit = best(list); if (hit && hit.d===0) return isHeard(hit.t) ? {same:true} : {hit:hit.t};
+  const said = readings(text,song.artist).length ? norm(text) : text, seek = await Promise.all([deezer(`search?limit=50&q=${enc(`artist:"${song.artist}" track:"${said}"`)}`), deezer(`search?limit=50&q=${enc(song.artist+' '+said)}`)].map(p => p.catch(() => null)));
+  if (!hit && seek.every(x => !x)) throw Error('Deezer did not answer');
+  const rows = seek.flatMap(x => x&&x.data||[]).filter(t => t.title && t.artist && !JUNK.test(t.title+' '+(t.album?t.album.title:''))).map(t => ({id:t.id, by:t.artist.id, title:nice(t.title), full:t.title, preview:t.preview||'', cover:picture(t)}));
+  let far = best(rows.filter(t => t.by===song.artistId));
+  if (!far && !hit) { // maybe they're a guest on someone else's track
+    for (const t of rows.filter(t => titleGap(text,t.full,song.artist)<9).slice(0,4)) { const f = await deezer('track/'+t.id).catch(() => null); if (f && (f.contributors||[]).some(c => c.id===song.artistId)) { far = {t,d:0}; break; } }
+  }
+  const win = far && (!hit || far.d<hit.d) ? far.t : hit && hit.t; if (!win) return {};
+  if (isHeard(win)) return {same:true};
+  const known = list.find(t => flat(core(t.full))===flat(core(win.full))); return {hit: known || {...win, pos:0}};
+}
+
+// ---- Scoring. Position in the artist's own play count list, stretched for artists with short lists.
+const LEVELS = [{to:5,pts:10,name:'Everybody knows',e:'⚪'},{to:12,pts:20,name:'Radio play',e:'🟡'},{to:25,pts:40,name:'Album track',e:'🟠'},{to:50,pts:60,name:'Deep cut',e:'🔴'},{to:90,pts:80,name:'Crate find',e:'🟣'},{to:Infinity,pts:100,name:'Banger',e:'💎'}];
+const depth = (pos,total) => pos ? pos*Math.max(1,100/Math.max(total,20)) : 999;
+const levelFor = (pos,total) => LEVELS.findIndex(l => depth(pos,total)<=l.to);
