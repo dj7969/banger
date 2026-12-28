@@ -90,6 +90,6 @@ async function dig(song, list, text){
 }
 
 // ---- Scoring. Position in the artist's own play count list, stretched for artists with short lists.
-const LEVELS = [{to:5,pts:10,name:'Everybody knows',e:'⚪'},{to:12,pts:20,name:'Radio play',e:'🟡'},{to:25,pts:40,name:'Album track',e:'🟠'},{to:50,pts:60,name:'Deep cut',e:'🔴'},{to:90,pts:80,name:'Crate find',e:'🟣'},{to:Infinity,pts:100,name:'Banger',e:'💎'}];
+const LEVELS = [{to:5,pts:10,name:'Big hit',e:'⚪'},{to:12,pts:20,name:'Popular',e:'🟡'},{to:25,pts:40,name:'Album track',e:'🟠'},{to:50,pts:60,name:'Deep cut',e:'🔴'},{to:90,pts:80,name:'Hidden gem',e:'🟣'},{to:Infinity,pts:100,name:'Banger',e:'💎'}];
 const depth = (pos,total) => pos ? pos*Math.max(1,100/Math.max(total,20)) : 999;
 const levelFor = (pos,total) => LEVELS.findIndex(l => depth(pos,total)<=l.to);

@@ -28,7 +28,7 @@ function paint(){
   cancelAnimationFrame(spin); const on = !audio.paused, s = $('sleeve'), now = audio.currentTime;
   if (on && stopAt && now>=stopAt) { audio.pause(); audio.currentTime = 0; stopAt = 0; return paint(); }
   if (s) s.classList.toggle('on',on); if ($('fill')) $('fill').style.width = (on&&stopAt ? now/CLIPS.at(-1)*100 : 0)+'%';
-  if ($('play')) { $('play').textContent = on ? 'Stop' : 'Play clip'; }
+  if ($('play')) { $('play').textContent = on ? 'Stop' : 'Play'; }
   if (on) spin = requestAnimationFrame(paint);
 }
 audio.addEventListener('ended',paint); audio.addEventListener('pause',paint);
@@ -55,12 +55,12 @@ function challenge({genre,songs,beat}){
   leave(); warm(); theme(genre); app.className = 'lobby'; app.innerHTML = `<div class="top"><button id="back" class="quiet">All genres</button></div><h1>Beat ${beat}</h1><p class="lead">A friend scored ${beat} in ${esc(GENRES[genre].name)}. You get the same five songs.</p><div class="go"><button id="free" class="main">Take the challenge</button></div>${RULES}`;
   const clear = () => history.replaceState(null,'',location.pathname); $('back').onclick = () => { clear(); home(); }; $('free').onclick = () => { clear(); unlock(); start(genre,0,{songs,beat}); }; scrollTo(0,0);
 }
-const RULES = `<dl><dt>Hear it</dt><dd>You get two seconds of a song. Need more? Longer clips are there, but they're worth less.</dd><dt>Name it</dt><dd>Type the title. Getting it early multiplies what comes next, up to three times.</dd><dt>Go deeper</dt><dd>Name another song by the same artist. The fewer people play it, the more it scores, and then you get to hear it.</dd></dl>
-  <p class="small">Clips and play counts come live from Deezer. What you type is sent there to check it. <a href="about.html">About and privacy</a></p>`;
+const RULES = `<ol class="rules"><li><b>1</b><span>Hear 2 seconds of a song.</span></li><li><b>2</b><span>Name it.</span></li><li><b>3</b><span>Name another song by that artist. Less famous songs get more points.</span></li></ol>
+  <p class="small">Music from Deezer. <a href="about.html">About and privacy</a></p>`;
 function stats(){
   leave(); theme(); const st = load('stats',{}), by = st.g||{}, all = Object.values(by), n = all.reduce((s,x) => s+x.n,0);
   app.className = 'lobby stats'; app.innerHTML = `<div class="top"><button id="back" class="quiet">All genres</button></div><h1>Your stats</h1>
-  <p class="lead">${n ? `${n} daily ${n===1?'set':'sets'} played. Streak: ${streak(st)}. Longest: ${st.max||st.streak||0}.` : 'Finish a daily set and your scores show up here.'}</p>${st.deep ? `<p class="lead">Deepest pull: "${esc(st.deep.d)}" by ${esc(st.deep.a)}, ${st.deep.p ? `number ${st.deep.p} in their most played` : 'too deep for their most played list'}.</p>` : ''}
+  <p class="lead">${n ? `${n} daily ${n===1?'set':'sets'} played. Streak: ${streak(st)}. Longest: ${st.max||st.streak||0}.` : 'Finish a daily set and your scores show up here.'}</p>${st.deep ? `<p class="lead">Deepest pick: "${esc(st.deep.d)}" by ${esc(st.deep.a)}, ${st.deep.p ? `their #${st.deep.p} most played song` : 'not even in their most played list'}.</p>` : ''}
   <ol>${Object.entries(GENRES).map(([k,x]) => `<li><i style="background:${x.color}"></i><div><b>${esc(x.name)}</b><span>${by[k] ? `${by[k].n} played, average ${Math.round(by[k].sum/by[k].n)}` : 'Not played yet'}</span></div><b>${by[k] ? by[k].best : ''}</b></li>`).join('')}</ol><p class="small">Best score on the right. Stats are kept in this browser only.</p>`;
   $('back').onclick = home; scrollTo(0,0);
 }
@@ -93,7 +93,7 @@ const nextSpare = game => { const k = game.spare.findIndex(s => !game.songs.some
 const bar = () => `<div class="top"><button id="back" class="quiet">Exit</button><span>${esc(GENRES[g.genre].name)} ${Math.min(g.res.length+1,ROUNDS)}/${ROUNDS}</span><b>${total(g.res)} pts</b></div>`;
 async function round(){
   const me = ++run, game = g, i = g.res.length; if (i>=ROUNDS) return results(); clearInterval(ticker); hush();
-  app.className = 'play'; app.innerHTML = `${bar()}<div class="stage"><div id="sleeve" class="sleeve"><div class="disc"><i></i></div><div class="cover"><span>?</span></div></div></div><div class="desk"><h2 id="ask">Finding the next record…</h2><p id="sub"></p><div id="clips" class="clips" hidden><div id="fill"></div>${CLIPS.map((s,k) => `<span style="left:${s/CLIPS.at(-1)*100}%"><em>${s}s</em></span>`).join('')}</div><div id="clock" class="clock" hidden><div></div></div>
+  app.className = 'play'; app.innerHTML = `${bar()}<div class="stage"><div id="sleeve" class="sleeve"><div class="disc"><i></i></div><div class="cover"><span>?</span></div></div></div><div class="desk"><h2 id="ask">Loading the next song…</h2><p id="sub"></p><div id="clips" class="clips" hidden><div id="fill"></div>${CLIPS.map((s,k) => `<span style="left:${s/CLIPS.at(-1)*100}%"><em>${s}s</em></span>`).join('')}</div><div id="clock" class="clock" hidden><div></div></div>
   <form id="f" autocomplete="off" hidden><input id="ans" type="text" enterkeyhint="go" autocapitalize="words" autocorrect="off" spellcheck="false" maxlength="90" aria-label="Your answer"><button class="main">Go</button></form><p id="msg" role="status"></p><div id="acts" class="acts"></div></div>`;
   $('back').onclick = () => lobby(game.genre); scrollTo(0,0); let r;
   try { r = await prepare(game,i); } catch(e) { if (me!==run) return; $('ask').textContent = "Couldn't reach the music"; $('sub').textContent = 'Deezer, which plays the clips, didn\'t answer. Check your connection and try again.'; $('acts').innerHTML = '<button id="again" class="main">Try again</button>'; $('again').onclick = round; return; }
@@ -101,10 +101,10 @@ async function round(){
 }
 function shake(msg){ $('msg').textContent = msg; $('ans').value = ''; $('ans').focus({preventScroll:true}); $('f').classList.remove('shake'); void $('f').offsetWidth; $('f').classList.add('shake'); }
 function listen(me, {song,list}){
-  let step = 0; const worth = () => { $('sub').textContent = `Name it now and your next answer counts ×${TIMES[step]}.`; $('more').textContent = step<CLIPS.length-1 ? `Hear ${CLIPS[step+1]}s` : 'Give up'; $('clips').style.setProperty('--at',CLIPS[step]/CLIPS.at(-1)*100+'%'); };
+  let step = 0; const worth = () => { $('sub').textContent = `Name it now for ×${TIMES[step]} points.`; $('more').textContent = step<CLIPS.length-1 ? `Hear more (×${TIMES[step+1]})` : 'Give up'; $('clips').style.setProperty('--at',CLIPS[step]/CLIPS.at(-1)*100+'%'); };
   $('ask').textContent = "What's this song?"; $('clips').hidden = $('f').hidden = false; $('ans').placeholder = 'Song title';
-  $('acts').innerHTML = '<button id="play" class="main">Play clip</button><button id="more" class="second"></button>'; worth();
-  const clip = async () => { if (!await play(song.preview,CLIPS[step]) && me===run) $('msg').textContent = 'Tap "Play clip" to start the music.'; };
+  $('acts').innerHTML = '<button id="play" class="main">Play</button><button id="more" class="second"></button>'; worth();
+  const clip = async () => { if (!await play(song.preview,CLIPS[step]) && me===run) $('msg').textContent = 'Tap "Play" to start the music.'; };
   const more = () => { if (step>=CLIPS.length-1) return reveal(me,{song,list},CLIPS.length); step++; worth(); clip(); };
   $('play').onclick = () => { $('msg').textContent = ''; audio.paused ? clip() : hush(); }; $('more').onclick = () => { $('msg').textContent = ''; more(); };
   $('f').onsubmit = e => { e.preventDefault(); const v = $('ans').value.trim(); if (!v) return;
@@ -116,13 +116,13 @@ function listen(me, {song,list}){
 const cover = (url,alt) => { const c = $('sleeve').querySelector('.cover'); c.innerHTML = ''; if (/^https:\/\//.test(url)) { const im = new Image(); im.alt = alt; im.src = url; c.append(im); } $('sleeve').classList.add('open'); };
 function reveal(me, {song,list}, step){
   const times = TIMES[step]; play(song.preview); cover(song.cover,`${song.title} by ${song.artist}`);
-  $('clips').hidden = true; $('clock').hidden = false; $('ask').innerHTML = `Now name another <mark>${esc(song.artist)}</mark> song`; $('sub').textContent = `${step<CLIPS.length ? 'Yes' : 'It was'}: "${song.title}". ${times>1 ? `Your next answer counts ×${times}. ` : ''}Less played scores more.`;
+  $('clips').hidden = true; $('clock').hidden = false; $('ask').innerHTML = `Now name another <mark>${esc(song.artist)}</mark> song`; $('sub').textContent = `${step<CLIPS.length ? 'Yes, it\'s' : 'It was'} "${song.title}". ${times>1 ? `You get ×${times} points. ` : ''}Pick a less famous one.`;
   $('msg').textContent = ''; $('ans').value = ''; $('ans').placeholder = `Another ${song.artist} song`; $('ans').focus({preventScroll:true});
   $('acts').innerHTML = '<button id="pass" class="second">Pass</button>'; let left = DIG*1000, at = Date.now(), busy = false, over = false; const hand = $('clock').firstElementChild;
   const end = hit => { if (over || me!==run) return; over = true; clearInterval(ticker); score({song,list},step,hit); };
   clearInterval(ticker); ticker = setInterval(() => { const n = Date.now(); if (!busy) left -= n-at; at = n; hand.style.width = Math.max(0,left/DIG/10)+'%'; $('clock').classList.toggle('late',left<8000); if (left<=0) end(null); },100);
   $('pass').onclick = () => end(null);
-  $('f').onsubmit = async e => { e.preventDefault(); const v = $('ans').value.trim(); if (!v || busy || over) return; busy = true; $('msg').textContent = 'Digging through the crate…'; let r;
+  $('f').onsubmit = async e => { e.preventDefault(); const v = $('ans').value.trim(); if (!v || busy || over) return; busy = true; $('msg').textContent = 'Checking…'; let r;
     try { r = await dig(song,list,v); } catch(e) { r = {down:true}; } if (me!==run || over) return; busy = false;
     if (r.hit) return end(r.hit); shake(r.same ? "That's the one you just heard. Name a different one." : r.down ? "Couldn't check that one. Try again." : `Couldn't find "${v}" by ${song.artist}. Try another.`); };
 }
@@ -132,13 +132,12 @@ function score({song,list}, step, hit){
   if (g.day) { const d = load('day',{}), now = d.n===g.day ? d : {n:g.day}; now[g.genre] = g.res; save('day',now); }
   record(row,L);
   if (hit) { play(hit.preview||song.preview); if (hit.cover) cover(hit.cover,`${hit.title} by ${song.artist}`); }
-  const at = hit ? hit.pos || n+1 : 0, bars = Math.min(n+1,120), heard = list.find(t => flat(core(t.full))===flat(core(song.full))), x = p => Math.min(bars-1,Math.round((p-1)/n*(bars-1)));
-  const deeper = list.filter(t => t.pos>Math.max(at,n*.5) && t.preview), tip = deeper[Math.floor(deeper.length*.6)];
+  const at = hit ? hit.pos || n+1 : 0, deeper = list.filter(t => t.pos>Math.max(at,n*.5) && t.preview), tip = deeper[Math.floor(deeper.length*.6)];
   app.querySelector('.top b').textContent = total(g.res)+' pts';
-  app.querySelector('.desk').innerHTML = `<h2>${hit ? esc(L.name) : 'No pull this time'}</h2><p>${hit ? `"${esc(hit.title)}" ${hit.pos ? `is number ${hit.pos} of ${esc(song.artist)}'s ${n} most played songs.` : `is so deep it isn't even in ${esc(song.artist)}'s ${n} most played songs.`}` : `"${esc(song.title)}" by ${esc(song.artist)} was the easy part.`}</p>
-  <div class="crate" aria-hidden="true">${Array.from({length:bars},(_,i) => `<i style="--h:${62+(i*37%23)}%" class="${hit&&i===x(at)?'you':heard&&i===x(heard.pos)?'heard':''}"></i>`).join('')}</div><div class="ends small"><span>Most played</span><span>Least played</span></div>
-  ${hit ? `<p class="sum"><b>${pts}</b> points <span>${L.pts} for depth${times>1?` × ${times} for naming it`:''}</span></p>` : ''}${tip ? `<p class="small">Deeper still: "${esc(tip.title)}", number ${tip.pos}.</p>` : ''}
-  <div class="acts"><button id="next" class="main">${g.res.length<ROUNDS ? 'Next record' : 'See your set'}</button></div>`;
+  app.querySelector('.desk').innerHTML = `<h2>${hit ? esc(L.name) : 'No points'}</h2><p>${hit ? hit.pos ? `"${esc(hit.title)}" is ${esc(song.artist)}'s #${hit.pos} most played song.` : `"${esc(hit.title)}" isn't even in ${esc(song.artist)}'s top ${n}.` : `You needed another ${esc(song.artist)} song.`}</p>
+  <div class="steps" role="img" aria-label="${hit ? `Step ${lv+1} of ${LEVELS.length}, ${L.pts} points` : 'No step reached'}">${LEVELS.map((l,i) => `<i class="${i===lv?'you':''}" style="--n:${i}">${l.pts}</i>`).join('')}</div><div class="ends small"><span>Famous</span><span>Hidden</span></div>
+  ${hit ? `<p class="sum">${times>1 ? `<span>${L.pts} × ${times} =</span>` : ''}<b>${pts}</b><span>points</span></p>` : ''}${tip ? `<p class="small">${hit ? 'Even deeper' : 'You could have said'}: "${esc(tip.title)}"</p>` : ''}
+  <div class="acts"><button id="next" class="main">${g.res.length<ROUNDS ? 'Next song' : 'See your score'}</button></div>`;
   $('next').onclick = round; $('next').focus({preventScroll:true}); scrollTo(0,0);
 }
 
@@ -146,9 +145,9 @@ function score({song,list}, step, hit){
 const share = () => `Banger: ${GENRES[g.genre].name} ${g.day ? '#'+g.day : g.beat!=null ? 'challenge' : 'practice'}\n${g.res.map(r => r.l<0 ? '⬛' : LEVELS[r.l].e).join('')}\n${total(g.res)} of 1500${location.protocol==='https:' ? '\n'+location.origin+location.pathname : ''}`;
 function results(){
   run++; hush(); clearInterval(ticker); const t = total(g.res), best = [...g.res].filter(r => r.l>=0).sort((a,b) => b.l-a.l || b.p-a.p)[0], genre = g.genre, can = g.res.every(r => r.ref);
-  app.className = 'results'; app.innerHTML = `<div class="top"><button id="back" class="quiet">All genres</button><span>${esc(GENRES[genre].name)} ${g.day ? '#'+g.day : g.beat!=null ? 'challenge' : 'practice'}</span></div><h1>${t}</h1><p>${g.beat==null ? 'out of 1500.' : t>g.beat ? `You win. Your friend scored ${g.beat}.` : t===g.beat ? `A tie, ${t} each.` : `Your friend wins with ${g.beat}.`}${best ? ` Deepest pull: "${esc(best.d)}" by ${esc(best.a)}.` : ''}</p>
+  app.className = 'results'; app.innerHTML = `<div class="top"><button id="back" class="quiet">All genres</button><span>${esc(GENRES[genre].name)} ${g.day ? '#'+g.day : g.beat!=null ? 'challenge' : 'practice'}</span></div><h1>${t}</h1><p>${g.beat==null ? 'out of 1500.' : t>g.beat ? `You win. Your friend scored ${g.beat}.` : t===g.beat ? `A tie, ${t} each.` : `Your friend wins with ${g.beat}.`}${best ? ` Deepest pick: "${esc(best.d)}" by ${esc(best.a)}.` : ''}</p>
   <div class="go">${can ? '<button id="duel" class="main">Challenge a friend</button>' : ''}<button id="copy" class="${can?'second':'main'}">Copy result</button><button id="free" class="second">Practice ${esc(GENRES[genre].name)}</button></div>
-  <ol>${g.res.map(r => `<li>${/^https:\/\//.test(r.c)?`<img src="${esc(r.c)}" alt="" loading="lazy">`:''}<div><b>${r.d ? r.id>0 ? `<a href="https://www.deezer.com/track/${+r.id}" target="_blank" rel="noopener">${esc(r.d)}</a>` : esc(r.d) : 'No pull'}</b><span>${esc(r.a)}. ${r.s<CLIPS.length ? `Named "${esc(r.h)}" in ${CLIPS[r.s]}s` : `Missed "${esc(r.h)}"`}${r.l>=0 ? `. ${LEVELS[r.l].name}` : ''}</span></div><b>${r.score}</b></li>`).join('')}</ol>${g.day ? '<p class="small">New songs in every genre at midnight.</p>' : ''}`;
+  <ol>${g.res.map(r => `<li>${/^https:\/\//.test(r.c)?`<img src="${esc(r.c)}" alt="" loading="lazy">`:''}<div><b>${r.d ? r.id>0 ? `<a href="https://www.deezer.com/track/${+r.id}" target="_blank" rel="noopener">${esc(r.d)}</a>` : esc(r.d) : 'No answer'}</b><span>${esc(r.a)}. ${r.s<CLIPS.length ? `Named "${esc(r.h)}"` : `Missed "${esc(r.h)}"`}${r.l>=0 ? `. ${LEVELS[r.l].name}` : ''}</span></div><b>${r.score}</b></li>`).join('')}</ol>${g.day ? '<p class="small">New songs in every genre at midnight.</p>' : ''}`;
   $('back').onclick = home; $('free').onclick = () => { unlock(); start(genre,0); };
   if (can) $('duel').onclick = async () => { const text = `I scored ${t} in ${GENRES[genre].name} on Banger. Same five songs, your turn.`; if (navigator.share) { try { await navigator.share({text,url:link()}); return; } catch(e) { if (e.name==='AbortError') return; } } copy($('duel'),text+'\n'+link(),'Link copied'); };
   $('copy').onclick = () => copy($('copy'),share(),'Copied'); scrollTo(0,0);
