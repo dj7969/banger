@@ -1,5 +1,7 @@
 # Banger
 
+**[Play Banger](https://cmack7969.github.io/banger/)**
+
 Hear it. Name it. Then go deeper.
 
 1. Hear two seconds of a song. Longer clips are available but worth less.
