@@ -114,7 +114,7 @@ function stats(){
 // Every niche pick goes in your crate once. Newest first.
 function collect(r){ const l = load('crate',[]), k = flat(r.d)+'|'+flat(r.a); if (l.some(x => flat(x.d)+'|'+flat(x.a)===k)) return; l.unshift({d:r.d,a:r.a,c:r.c,l:r.l,id:r.id}); save('crate',l.slice(0,400)); g.fresh = (g.fresh||0)+1; }
 function record(r, L){ // after every pull, and once more when a daily set ends
-  const st = load('stats',{}); if (r.l>=0 && (!st.deep || L.pts>st.deep.pts || (L.pts===st.deep.pts && (r.p||999)>(st.deep.p||999)))) st.deep = {d:r.d,a:r.a,p:r.p,pts:L.pts};
+  const st = load('stats',{}); if (r.l>=0 && !r.w && (!st.deep || L.pts>st.deep.pts || (L.pts===st.deep.pts && (r.p||999)>(st.deep.p||999)))) st.deep = {d:r.d,a:r.a,p:r.p,pts:L.pts};
   if (g.day && g.res.length===ROUNDS) { g.got = runOn(st,g.day); const t = total(g.res), x = (st.g = st.g||{})[g.genre] = st.g[g.genre]||{n:0,sum:0,best:0}; g.top = x.n>0 && t>x.best; const was = tierOf(x.sum); x.n++; x.sum += t; if (tierOf(x.sum)>was) g.up = tierOf(x.sum); x.best = Math.max(x.best,t); }
   save('stats',st);
 }
@@ -141,9 +141,16 @@ function start(genre, day, duel){
 // Fetch a round's song and its artist's list ahead of time. A song that can't be found is swapped for a spare.
 function prepare(game, i){
   if (i>=ROUNDS) return; return game.ready[i] = game.ready[i] || (async () => {
-    for (let s = game.songs[i], n = 0; s && n<6; n++, s = nextSpare(game)) { const song = await findSong(s); if (!song) continue; const list = await catalogue(song.artistId); if (list.length<8) continue; return {song,list}; }
+    for (let s = game.songs[i], n = 0; s && n<6; n++, s = nextSpare(game)) { const song = await findSong(s); if (!song) continue; const list = await catalogue(song.artistId), wonder = WONDERS.has(s.artist); if (list.length<(wonder?3:8)) continue; if (wonder) { song.wonder = true; choices(s,song,list).then(p => { song.picks = p; }).catch(() => {}); } return {song,list}; }
     throw Error('No songs found');
   })().catch(e => { game.ready[i] = null; throw e; });
+}
+// Four titles for a one-hit wonder: one of theirs, three by other one-hit wonders in the genre. The same four for everyone.
+async function choices(s, song, list){
+  const seed = parseInt(s.ref,36), home = Object.values(GENRES).find(x => x.songs.includes(s)), ok = t => t.title.length<=38 && !SKIT.test(norm(t.title)) && !/remix|mix\b|live|edit|version|acoustic/i.test(t.full), other = t => ok(t) && titleGap(t.title,song.title,song.artist)>=9;
+  const real = shuffled(list.filter(t => t.pos<=12 && other(t)),seed)[0]; if (!real) return null; const names = x => x.artist!==s.artist && WONDERS.has(x.artist), near = home ? home.songs.filter(names) : [], pool = shuffled(near,seed), more = shuffled(GENRES.mix.songs.filter(x => names(x) && !near.includes(x)),seed);
+  const fakes = (await Promise.all([...pool,...more].filter((x,i,l) => l.findIndex(y => y.artist===x.artist)===i).slice(0,5).map(async x => { try { const f = await findSong(x); if (!f) return null; const top = (await deezer(`artist/${f.artistId}/top?limit=14`)).data||[]; return shuffled(top.map(t => ({title:nice(t.title),full:t.title})).filter(t => ok(t) && titleGap(t.title,f.title,f.artist)>=9 && !list.some(y => flat(core(y.full))===flat(core(t.full)))),seed)[0]; } catch(e) { return null; } }))).filter((t,i,l) => t && l.findIndex(y => y && flat(y.title)===flat(t.title))===i).slice(0,3);
+  return fakes.length===3 ? shuffled([{title:real.title,real},...fakes],seed+1) : null;
 }
 const nextSpare = game => { const k = game.spare.findIndex(s => !game.songs.some(x => x.artist===s.artist)); return k<0 ? null : game.spare.splice(k,1)[0]; };
 const bar = () => `<div class="top"><button id="back" class="quiet">Exit</button><span>${esc(GENRES[g.genre].name)} ${Math.min(g.res.length+1,ROUNDS)}/${ROUNDS}</span><b>${total(g.res)} pts</b></div>`;
@@ -176,32 +183,32 @@ const cover = (url,alt) => { const s = $('sleeve'), c = s.querySelector('.cover'
   if (matchMedia('(prefers-reduced-motion:reduce)').matches) return put(); $('box').animate([{transform:'rotateY(0deg)'},{transform:'rotateY(360deg)'}],{duration:850,easing:'cubic-bezier(.3,.6,.2,1)'}); setTimeout(put,190); };
 addEventListener('pointermove',e => { const t = $('tilt'); if (t) t.style.transform = `rotateY(${(e.clientX/innerWidth-.5)*34}deg) rotateX(${(.5-e.clientY/innerHeight)*20}deg)`; },{passive:true});
 function named(me, {song,list}, step){
-  const m = MULT[step], pts = BASE*m, sum = total(g.res)+pts; sound(song); keep({s:step,named:1}); cover(song.cover,`${song.title} by ${song.artist}`); app.classList.add('dig');
+  const at = g.res.length, m = MULT[step], pts = BASE*m, sum = total(g.res)+pts; sound(song); keep({s:step,named:1}); cover(song.cover,`${song.title} by ${song.artist}`); app.classList.add('dig');
   $('clips').remove(); $('f').hidden = true; $('msg').textContent = ''; $('ans').blur();
   $('ask').insertAdjacentHTML('beforebegin',`<div class="win"><b id="won">${m ? BASE : 0}</b><span>points</span>${m>1 ? `<strong id="times">×${m}</strong>` : ''}</div>`); $('ask').textContent = m ? 'You got it' : 'Missed it'; $('sub').textContent = `"${song.title}" by ${song.artist}`; const hot = m ? inRow()+1 : 0; if (m) heat(hot); else { heat(0); flash('out'); Fx.miss(); } if (hot>1) $('sub').insertAdjacentHTML('afterend',`<p class="hot">${hot===ROUNDS ? 'All five. The room is on fire.' : `${hot} in a row`}</p>`);
   $('acts').innerHTML = '<button id="on" class="main">Go niche</button>'; $('on').onclick = () => { app.querySelector('.win').remove(); app.querySelector('.hot')?.remove(); reveal(me,{song,list},step); }; $('on').focus({preventScroll:true}); scrollTo(0,0);
-  const top = app.querySelector('.top b'); if (!m) return; const slam = () => { if (me!==run) return; top.textContent = sum+' pts'; const w = $('won'); if (!w) return; w.textContent = pts; w.parentNode.classList.add('pop'); Fx.slam(m); flash(m===4?'glow':''); if (m===4) burst(24); }; m>1 ? setTimeout(slam,650) : slam();
+  const top = app.querySelector('.top b'); if (!m) return; const w = $('won'), slam = () => { if (me!==run) return; if (g.res.length===at) top.textContent = sum+' pts'; if (!w.isConnected) return; w.textContent = pts; w.parentNode.classList.add('pop'); Fx.slam(m); flash(m===4?'glow':''); if (m===4) burst(24); }; m>1 ? setTimeout(slam,650) : slam();
 }
 function reveal(me, {song,list}, step){
-  $('f').hidden = false; $('clock').hidden = false; $('clock').insertAdjacentHTML('beforebegin',meter()); $('ask').innerHTML = `Name another <mark>${esc(song.artist)}</mark> song`; $('sub').textContent = 'The more niche, the more points.';
-  $('msg').textContent = ''; $('ans').value = ''; $('ans').placeholder = `Another ${song.artist} song`; $('ans').focus({preventScroll:true});
+  $('f').hidden = false; $('clock').hidden = false; const picks = song.picks; $('clock').insertAdjacentHTML('beforebegin',song.wonder ? picks ? `<div id="picks" class="picks">${picks.map(x => `<button class="second">${esc(x.title)}</button>`).join('')}</div>` : '' : meter()); $('ask').innerHTML = song.wonder ? `What else did <mark>${esc(song.artist)}</mark> make?` : `Name another <mark>${esc(song.artist)}</mark> song`; $('sub').textContent = !song.wonder ? 'The more niche, the more points.' : picks ? 'One-hit wonder. The real one gets 60 points.' : 'One-hit wonder. Any other song of theirs is worth 100.';
+  $('msg').textContent = ''; $('ans').value = ''; $('ans').placeholder = picks ? 'Know one? Type it for 100' : `Another ${song.artist} song`; if (!picks) $('ans').focus({preventScroll:true});
   $('acts').innerHTML = '<button id="pass" class="second">Pass</button>'; let left = DIG*1000, at = Date.now(), busy = false, over = false, bell = false; const hand = $('clock').firstElementChild;
   const end = hit => { if (over || me!==run) return; over = true; clearInterval(ticker); score({song,list},step,hit); };
   clearInterval(ticker); ticker = setInterval(() => { const n = Date.now(); if (!busy) left -= n-at; at = n; hand.style.width = Math.max(0,left/DIG/10)+'%'; $('clock').classList.toggle('late',left<8000); if (left<=0 && !busy) { if (!bell && $('ans').value.trim()) { bell = true; $('f').requestSubmit(); } else end(null); } },100);
-  $('pass').onclick = () => end(null);
+  $('pass').onclick = () => end(null); if (picks) [...$('picks').children].forEach((b,i) => b.onclick = () => { if (!busy) end(picks[i].real ? {...picks[i].real,lv:3} : null); });
   $('f').onsubmit = async e => { e.preventDefault(); const v = $('ans').value.trim(); if (!v || busy || over) return; busy = true; $('msg').textContent = 'Checking…'; let r;
     try { r = await dig(song,list,v); } catch(e) { r = {down:true}; } if (me!==run || over) return; busy = false;
-    if (r.hit) return end(r.hit); if (bell) { if (!r.down) return end(null); bell = false; left = 6000; } shake(r.skit ? "Intros, outros and skits don't count. Name a real song." : r.same ? "That's the one you just heard. Name a different one." : r.down ? "Couldn't check that one. Try again." : `Couldn't find "${v}" by ${song.artist}. Try another.`); };
+    if (r.hit) return end(song.wonder ? {...r.hit,lv:LEVELS.length-1} : r.hit); if (bell) { if (!r.down) return end(null); bell = false; left = 6000; } shake(r.skit ? "Intros, outros and skits don't count. Name a real song." : r.same ? "That's the one you just heard. Name a different one." : r.down ? "Couldn't check that one. Try again." : `Couldn't find "${v}" by ${song.artist}. Try another.`); };
 }
 function score({song,list}, step, hit){
-  const n = list.length, lv = hit ? levelFor(hit.pos,n) : -1, L = LEVELS[lv];
-  const row = {ref:song.ref, id:hit&&hit.id||0, h:song.title,a:song.artist,c:hit&&hit.cover||song.cover,s:step,d:hit?hit.title:'',p:hit?hit.pos:0,l:lv}; g.res.push(row);
+  const n = list.length, lv = hit ? hit.lv ?? levelFor(hit.pos,n) : -1, wonder = song.wonder, answer = wonder && song.picks && song.picks.find(x => x.real).title, L = LEVELS[lv];
+  const row = {ref:song.ref, id:hit&&hit.id||0, h:song.title,a:song.artist,c:hit&&hit.cover||song.cover,s:step,d:hit?hit.title:'',p:hit?hit.pos:0,l:lv}; if (wonder) row.w = 1; g.res.push(row);
   if (g.day) { const d = load('day',{}), now = d.n===g.day ? d : {n:g.day}; now[g.genre] = g.res; save('day',now); }
   record(row,L); if (hit) collect(row);
   if (hit) { sound(hit.preview ? hit : song); if (hit.cover) cover(hit.cover,`${hit.title} by ${song.artist}`); }
-  const near = hit && hit.pos && lv<LEVELS.length-1 ? [1,2,3].find(k => hit.pos+k<=n && levelFor(hit.pos+k,n)>lv) : 0, at = hit ? hit.pos || n+1 : 0, deeper = list.filter(t => t.pos>Math.max(at,n*.5) && t.preview), tip = deeper[Math.floor(deeper.length*.6)], sum = total(g.res);
-  app.classList.add('dig'); app.querySelector('.desk').innerHTML = `<div class="win"><b id="won">0</b><span>points</span></div><h2 id="lv">${hit ? '&nbsp;' : 'No points this time'}</h2>${meter(hit&&(hit.pos?'#'+hit.pos:'Off the chart'))}
-  <p>${hit ? hit.pos ? `"${esc(hit.title)}" is ${esc(song.artist)}'s #${hit.pos} most played song.${near ? ` So close: ${near} ${near===1?'spot':'spots'} from ${LEVELS[levelFor(hit.pos+near,n)].pts} points.` : ''}` : `"${esc(hit.title)}" isn't even in ${esc(song.artist)}'s top ${n}.` : `You needed another ${esc(song.artist)} song.`}${tip ? ` ${hit ? 'Even more niche' : 'You could have said'}: "${esc(tip.title)}".` : ''}</p><p class="goal">${goal(sum)}</p>
+  const near = !wonder && hit && hit.pos && lv<LEVELS.length-1 ? [1,2,3].find(k => hit.pos+k<=n && levelFor(hit.pos+k,n)>lv) : 0, at = hit ? hit.pos || n+1 : 0, deeper = list.filter(t => t.pos>Math.max(at,n*.5) && t.preview), tip = deeper[Math.floor(deeper.length*.6)], sum = total(g.res);
+  app.classList.add('dig'); app.querySelector('.desk').innerHTML = `<div class="win"><b id="won">0</b><span>points</span></div><h2 id="lv">${hit ? '&nbsp;' : 'No points this time'}</h2>${meter(hit&&(wonder ? 'One-hit wonder' : hit.pos?'#'+hit.pos:'Off the chart'))}
+  <p>${wonder ? hit ? `"${esc(hit.title)}" is one of theirs. ${lv===5 ? `Hardly anyone can name a second ${esc(song.artist)} song.` : 'Nice pick.'}` : answer ? `${esc(song.artist)} also made "${esc(answer)}".` : `You needed another ${esc(song.artist)} song.` : hit ? hit.pos ? `"${esc(hit.title)}" is ${esc(song.artist)}'s #${hit.pos} most played song.${near ? ` So close: ${near} ${near===1?'spot':'spots'} from ${LEVELS[levelFor(hit.pos+near,n)].pts} points.` : ''}` : `"${esc(hit.title)}" isn't even in ${esc(song.artist)}'s top ${n}.` : `You needed another ${esc(song.artist)} song.`}${tip && !wonder ? ` ${hit ? 'Even more niche' : 'You could have said'}: "${esc(tip.title)}".` : ''}</p><p class="goal">${goal(sum)}</p>
   <div class="acts"><button id="next" class="main">${g.res.length<ROUNDS ? 'Next song' : 'See your score'}</button></div>`;
   $('next').onclick = round; $('next').focus({preventScroll:true}); scrollTo(0,0);
   const top = app.querySelector('.top b'); if (hit) land(me(),hit.pos,n,lv,() => { top.textContent = sum+' pts'; });
@@ -240,7 +247,7 @@ const upNext = (genre,fresh) => { const k = Object.keys(GENRES), i = k.indexOf(g
 const pickNext = () => app.querySelectorAll('.next .band').forEach(b => b.onclick = () => { unlock(); start(b.dataset.g,today()); });
 function count(el, to){ if (matchMedia('(prefers-reduced-motion:reduce)').matches) return; const me = run, t0 = performance.now(), f = now => { if (me!==run) return; const p = Math.min(1,Math.max(0,now-t0)/1000); el.textContent = Math.round(to*(1-(1-p)**3)); if (p<1) requestAnimationFrame(f); }; el.textContent = 0; requestAnimationFrame(f); }
 function results(){
-  mark('play',g.genre); vinyl(load('stats',{})); heat(inRow()); run++; hush(); clearInterval(ticker); const t = total(g.res), best = [...g.res].filter(r => r.l>=0).sort((a,b) => b.l-a.l || b.p-a.p)[0], genre = g.genre, can = g.res.every(r => r.ref);
+  mark('play',g.genre); vinyl(load('stats',{})); heat(inRow()); run++; hush(); clearInterval(ticker); const t = total(g.res), best = [...g.res].filter(r => r.l>=0 && !r.w).sort((a,b) => b.l-a.l || b.p-a.p)[0], genre = g.genre, can = g.res.every(r => r.ref);
   app.className = 'results'; app.innerHTML = `<div class="top"><button id="back" class="quiet">All genres</button><span>${esc(GENRES[genre].name)} ${g.day ? '#'+g.day : g.beat!=null ? 'challenge' : 'practice'}</span></div>${ladder(t)}<p class="lead">${g.beat==null ? '' : t>g.beat ? `You win. Your friend scored ${g.beat}.` : t===g.beat ? `A tie, ${t} each.` : `Your friend wins with ${g.beat}.`}${best ? ` Deepest pick: "${esc(best.d)}" by ${esc(best.a)}.` : ''}${g.fresh ? ` ${g.fresh} new in your crate.` : ''}</p>
   <div class="go">${can ? '<button id="duel" class="main">Challenge a friend</button>' : ''}<button id="pic" class="${can?'second':'main'}">Share picture</button><button id="copy" class="second">Copy result</button><button id="free" class="second">Practice ${esc(GENRES[genre].name)}</button></div>${g.day ? streakPanel(load('stats',{}),today(),g.got)+upNext(genre,g.day<today()) : ''}
   <ol>${g.res.map(r => `<li>${/^https:\/\//.test(r.c)?`<img src="${esc(r.c)}" alt="" loading="lazy">`:''}<div><b>${r.d ? r.id>0 ? `<a href="https://www.deezer.com/track/${+r.id}" target="_blank" rel="noopener">${esc(r.d)}</a>` : esc(r.d) : 'No answer'}</b><span>${esc(r.a)}. ${r.s<CLIPS.length ? 'Named' : 'Missed'} "${esc(r.h)}"<br>Guess ${guessPts(r)}, niche ${nichePts(r)}</span></div><b>${guessPts(r)+nichePts(r)}</b></li>`).join('')}</ol>`;

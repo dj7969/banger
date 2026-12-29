@@ -114,7 +114,7 @@ ol{list-style:none;margin-bottom:18px}
 #hold:active i{transform:scale(.9)}
 #hold i::before{content:"";position:absolute;left:15px;top:14px;width:16px;height:18px;background:linear-gradient(90deg,var(--ink) 0 6px,#0000 6px 10px,var(--ink) 10px)}
 #hold.off i::before{left:17px;background:var(--ink);clip-path:polygon(0 0,100% 50%,0 100%)}
-.play .top>span{color:var(--soft)}
+.play .top>span{color:var(--soft)}.play .top{white-space:nowrap;font-size:clamp(14px,4.1vw,16px)}
 .desk{max-width:560px;margin:auto}
 .desk>p{margin-top:8px}
 mark{background:none;color:var(--c)}
@@ -139,6 +139,7 @@ form .main{background:var(--c);color:var(--ink);box-shadow:none}
 .shake{animation:shake .3s}
 @keyframes shake{25%{transform:translateX(-7px)}75%{transform:translateX(7px)}}
 #msg{min-height:25px;font-weight:600;margin:9px 0;overflow-wrap:anywhere}
+.picks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:14px 0}.picks .second{min-height:clamp(48px,9dvh,64px);padding:6px 10px;font-size:clamp(14.5px,4.2vw,16.5px);line-height:1.2;overflow-wrap:anywhere}
 /* Popular to niche */
 .meter{margin:14px 0 6px}
 .ends{display:flex;justify-content:space-between;font-weight:650;font-size:15px;color:var(--soft)}
