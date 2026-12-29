@@ -1,5 +1,5 @@
 <!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Song check</title><style>body{font:14px/1.4 system-ui,sans-serif;margin:16px;max-width:700px}p{margin:4px 0}.n{color:#b00020}</style></head><body><h1 style="font-size:20px">Song check</h1><p id="s">Starting…</p><div id="o"></div>
-<script src="songs.js?v=31"></script><script src="music.js?v=31"></script><script>
+<script src="songs.js?v=32"></script><script src="music.js?v=32"></script><script>
 { const out = (t,c) => { const p = document.createElement('p'); p.textContent = t; p.className = c||''; document.getElementById('o')[c?'prepend':'append'](p); }; // problems go to the top
 const only = location.hash ? decodeURIComponent(location.hash.slice(1)).split(',') : null; // check.html#country,MK checks just that genre or artist
 (async () => { const l = Object.entries(GENRES).filter(([k]) => k!=='mix').flatMap(([k,g]) => g.songs.map(s => ({...s,k}))).filter(s => !only || only.some(o => Object.hasOwn(GENRES,o) ? s.k===o : flat(s.title).includes(flat(o)) || flat(s.artist)===flat(o))); let n = 0, ok = 0, first; const t = Date.now();
