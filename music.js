@@ -59,6 +59,7 @@ async function findShared(s, rows){
   const a = ((await deezer('search/artist?limit=10&q='+enc(s.artist))).data||[]).filter(is).sort((a,b) => b.nb_fan-a.nb_fan)[0]; return a ? asSong(s,remix.t,a) : null;
 }
 async function findSong(s){
+  if (s.works) return findPiece(s);
   const good = l => (l.data||[]).filter(t => t.preview && t.artist && !JUNK.test(t.title+' '+t.artist.name+' '+(t.album?t.album.title:'')) && gap(flat(core(t.title)),flat(core(s.title)))<9)
     .map(t => ({t, off:(gap(flat(t.artist.name),flat(s.artist))<9 ? 0 : 10)+(VERSION.test(t.title.replace(core(t.title),''))?1:0)})).sort((a,b) => a.off-b.off || (b.t.rank||0)-(a.t.rank||0));
   let l = good(await deezer(`search?limit=40&q=${enc(`artist:"${s.artist}" track:"${core(s.title)}"`)}`));
@@ -70,13 +71,15 @@ async function findSong(s){
   return asSong(s,l[0].t,l[0].t.artist);
 }
 // The artist's songs from most to least played, one entry per song
-async function catalogue(id){
+async function catalogue(id, song){
+  if (song && song.works) return pieces(song);
   const pages = await Promise.all([deezer(`artist/${id}/top?limit=100`), ...[100,200].map(n => deezer(`artist/${id}/top?limit=100&index=${n}`).catch(() => ({data:[]})))]), seen = new Map();
   for (const t of pages.flatMap(p => p.data||[])) { if (!t.title || JUNK.test(t.title)) continue; const k = flat(core(t.title)), had = seen.get(k); if (had) { if (!had.preview) had.preview = t.preview; continue; } seen.set(k,{id:t.id, title:nice(t.title), full:t.title, preview:t.preview||'', cover:picture(t)}); }
   return [...seen.values()].map((t,i) => ({...t, pos:i+1}));
 }
 // Is this a different song by the same artist? -> {hit:{title,pos,...}} | {same:true} | {}
 async function dig(song, list, text){
+  if (song.works) return digPiece(song,list,text);
   if (titleGap(text,song.title,song.artist)===0 || titleGap(text,song.full,song.artist)===0) return {same:true};
   if (SKIT.test(norm(text).replace(new RegExp(` (by )?${norm(song.artist)}$`),''))) return {skit:true};
   const best = l => l.map(t => ({t, d:titleGap(text,t.full,song.artist)})).filter(x => x.d<9).sort((a,b) => a.d-b.d)[0];

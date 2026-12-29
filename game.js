@@ -123,7 +123,7 @@ function start(genre, day, duel){
 // Fetch a round's song and its artist's list ahead of time. A song that can't be found is swapped for a spare.
 function prepare(game, i){
   if (i>=ROUNDS) return; return game.ready[i] = game.ready[i] || (async () => {
-    for (let s = game.songs[i], n = 0; s && n<6; n++, s = nextSpare(game)) { const song = await findSong(s); if (!song) continue; const list = await catalogue(song.artistId); if (list.length<8) continue; return {song,list}; }
+    for (let s = game.songs[i], n = 0; s && n<6; n++, s = nextSpare(game)) { const song = await findSong(s); if (!song) continue; const list = await catalogue(song.artistId,song); if (list.length<8) continue; return {song,list}; }
     throw Error('No songs found');
   })().catch(e => { game.ready[i] = null; throw e; });
 }
@@ -141,14 +141,16 @@ async function round(){
 function shake(msg){ $('msg').textContent = msg; $('ans').value = ''; $('ans').focus({preventScroll:true}); $('f').classList.remove('shake'); void $('f').offsetWidth; $('f').classList.add('shake'); }
 function listen(me, {song,list}){
   const was = kept(); let step = was ? Math.min(was.s,CLIPS.length-1) : 0; save('heard',[song.ref,...load('heard',[]).filter(r => r!==song.ref)].slice(0,60)); const zones = [...$('clips').children], worth = () => { $('more').textContent = step<CLIPS.length-1 ? `Hear ${CLIPS[step+1]} seconds` : 'Give up'; zones.forEach((z,k) => { z.className = k<step ? 'gone' : k===step ? 'now' : ''; }); $('fill')?.remove(); zones[step].insertAdjacentHTML('beforeend','<u id="fill"></u>'); };
-  $('ask').textContent = "What's this song?"; $('hold').hidden = false; $('clips').hidden = $('f').hidden = false; $('ans').placeholder = 'Song title';
+  $('ask').textContent = `What's this ${kind(song)}?`; $('hold').hidden = false; $('clips').hidden = $('f').hidden = false; $('ans').placeholder = song.works ? 'Name of the piece' : 'Song title';
   $('acts').innerHTML = '<button id="play" class="main">Play</button><button id="more" class="second"></button>'; worth();
   const clip = async () => { if (!await sound(song,CLIPS[step]) && me===run) $('msg').textContent = 'Tap "Play" to start the music.'; };
   const more = () => { if (step>=CLIPS.length-1) return named(me,{song,list},CLIPS.length); step++; keep({s:step}); worth(); clip(); };
   $('play').onclick = () => { $('msg').textContent = ''; audio.paused ? clip() : hush(); }; $('more').onclick = () => { $('msg').textContent = ''; more(); };
   $('f').onsubmit = e => { e.preventDefault(); const v = $('ans').value.trim(); if (!v) return;
+    if (song.works && isPiece(v,song)) return named(me,{song,list},step);
     if (Math.min(titleGap(v,song.title,song.artist),titleGap(v,song.full,song.artist))<9) return named(me,{song,list},step);
-    if (gap(flat(v),flat(song.artist))<9) return shake(`${song.artist} is right. Which song?`);
+    if (gap(flat(v),flat(song.artist))<9) return shake(`${song.artist} is right. Which ${kind(song)}?`);
+    if (song.works && isVague(parts(asked(v,song.artist)))) return shake('Which one? Add a number or a nickname.');
     const last = step>=CLIPS.length-1; if (last) return named(me,{song,list},CLIPS.length); more(); shake(`Not "${v}". Here's more of it.`); };
   if (was && was.named) return named(me,{song,list},was.s); clip();
 }
@@ -165,15 +167,15 @@ function named(me, {song,list}, step){
   const top = app.querySelector('.top b'); if (!m) return; const slam = () => { if (me!==run) return; top.textContent = sum+' pts'; const w = $('won'); if (!w) return; w.textContent = pts; w.parentNode.classList.add('pop'); if (m===4) burst(24); }; m>1 ? setTimeout(slam,650) : slam();
 }
 function reveal(me, {song,list}, step){
-  $('f').hidden = false; $('clock').hidden = false; $('clock').insertAdjacentHTML('beforebegin',meter()); $('ask').innerHTML = `Name another <mark>${esc(song.artist)}</mark> song`; $('sub').textContent = 'The more niche, the more points.';
-  $('msg').textContent = ''; $('ans').value = ''; $('ans').placeholder = `Another ${song.artist} song`; $('ans').focus({preventScroll:true});
+  $('f').hidden = false; $('clock').hidden = false; $('clock').insertAdjacentHTML('beforebegin',meter()); $('ask').innerHTML = `Name another <mark>${esc(song.artist)}</mark> ${kind(song)}`; $('sub').textContent = 'The more niche, the more points.';
+  $('msg').textContent = ''; $('ans').value = ''; $('ans').placeholder = `Another ${song.artist} ${kind(song)}`; $('ans').focus({preventScroll:true});
   $('acts').innerHTML = '<button id="pass" class="second">Pass</button>'; let left = DIG*1000, at = Date.now(), busy = false, over = false, bell = false; const hand = $('clock').firstElementChild;
   const end = hit => { if (over || me!==run) return; over = true; clearInterval(ticker); score({song,list},step,hit); };
   clearInterval(ticker); ticker = setInterval(() => { const n = Date.now(); if (!busy) left -= n-at; at = n; hand.style.width = Math.max(0,left/DIG/10)+'%'; $('clock').classList.toggle('late',left<8000); if (left<=0 && !busy) { if (!bell && $('ans').value.trim()) { bell = true; $('f').requestSubmit(); } else end(null); } },100);
   $('pass').onclick = () => end(null);
   $('f').onsubmit = async e => { e.preventDefault(); const v = $('ans').value.trim(); if (!v || busy || over) return; busy = true; $('msg').textContent = 'Checking…'; let r;
     try { r = await dig(song,list,v); } catch(e) { r = {down:true}; } if (me!==run || over) return; busy = false;
-    if (r.hit) return end(r.hit); if (bell) { if (!r.down) return end(null); bell = false; left = 6000; } shake(r.skit ? "Intros, outros and skits don't count. Name a real song." : r.same ? "That's the one you just heard. Name a different one." : r.down ? "Couldn't check that one. Try again." : `Couldn't find "${v}" by ${song.artist}. Try another.`); };
+    if (r.hit) return end(r.hit); if (bell) { if (!r.down) return end(null); bell = false; left = 6000; } shake(r.vague ? 'Which one? Add a number or a nickname.' : r.skit ? "Intros, outros and skits don't count. Name a real song." : r.same ? "That's the one you just heard. Name a different one." : r.down ? "Couldn't check that one. Try again." : `Couldn't find "${v}" by ${song.artist}. Try another.`); };
 }
 function score({song,list}, step, hit){
   const n = list.length, lv = hit ? levelFor(hit.pos,n) : -1, L = LEVELS[lv];
@@ -183,12 +185,12 @@ function score({song,list}, step, hit){
   if (hit) { sound(hit.preview ? hit : song); if (hit.cover) cover(hit.cover,`${hit.title} by ${song.artist}`); }
   const at = hit ? hit.pos || n+1 : 0, deeper = list.filter(t => t.pos>Math.max(at,n*.5) && t.preview), tip = deeper[Math.floor(deeper.length*.6)], sum = total(g.res);
   app.classList.add('dig'); app.querySelector('.desk').innerHTML = `<div class="win"><b id="won">0</b><span>points</span></div><h2 id="lv">${hit ? '&nbsp;' : 'No points this time'}</h2>${meter(hit&&(hit.pos?'#'+hit.pos:'Off the chart'))}
-  <p>${hit ? hit.pos ? `"${esc(hit.title)}" is ${esc(song.artist)}'s #${hit.pos} most played song.` : `"${esc(hit.title)}" isn't even in ${esc(song.artist)}'s top ${n}.` : `You needed another ${esc(song.artist)} song.`}${tip ? ` ${hit ? 'Even more niche' : 'You could have said'}: "${esc(tip.title)}".` : ''}</p><p class="goal">${goal(sum)}</p>
+  <p>${hit ? hit.pos ? `"${esc(hit.title)}" is ${esc(song.artist)}'s #${hit.pos} most played ${kind(song)}.` : `"${esc(hit.title)}" isn't even in ${esc(song.artist)}'s top ${n}.` : `You needed another ${esc(song.artist)} ${kind(song)}.`}${tip ? ` ${hit ? 'Even more niche' : 'You could have said'}: "${esc(tip.title)}".` : ''}</p><p class="goal">${goal(sum)}</p>
   <div class="acts"><button id="next" class="main">${g.res.length<ROUNDS ? 'Next song' : 'See your score'}</button></div>`;
   $('next').onclick = round; $('next').focus({preventScroll:true}); scrollTo(0,0);
   const top = app.querySelector('.top b'); if (hit) land(me(),hit.pos,n,lv,() => { top.textContent = sum+' pts'; });
 }
-const me = () => run;
+const me = () => run, kind = song => song.works ? 'piece' : 'song';
 // ---- The popular to niche bar. Each zone shows the points it is worth.
 const meter = tag => `<div class="meter"><div class="ends"><span>Popular</span><span>Niche</span></div><div class="bar" id="bar">${LEVELS.map((l,i) => `<i style="--k:${[0,13,26,62,80,97][i]}%">${l.pts}</i>`).join('')}${tag ? `<u id="pin"><em>${tag}</em></u>` : ''}</div></div>`;
 // Slide the pin from popular to where the song sits, counting points up on the way
