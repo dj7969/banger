@@ -68,7 +68,7 @@ const streak = st => st.last>=today()-1 ? st.streak : 0;
 function home(){
   leave(); theme(); const live = streak(load('stats',{}));
   app.className = 'home'; app.innerHTML = `<header><h1>Banger</h1><p>Hear it. Name it. Go niche.</p><p class="links">${live>1?`<span>${live} day streak</span>`:''}<button id="stats" class="quiet">Your crate</button><a class="quiet" href="about.html">About</a></p></header>
-  <nav aria-label="Pick a genre" style="--n:${Object.keys(GENRES).length-1}">${Object.entries(GENRES).map(([k,x],i) => { const d = daily(k); return `<button class="band" data-g="${k}" style="--b:${x.color};--i:${i}"><b>${esc(x.name)}</b><span class="done">${d ? d.length>=ROUNDS ? `${total(d)} today` : `${d.length} of ${ROUNDS} played` : esc(x.note||'')}</span></button>`; }).join('')}</nav>`;
+  <nav aria-label="Pick a genre" style="--n:${Object.keys(GENRES).length-1}">${Object.entries(GENRES).map(([k,x],i) => { const d = daily(k); return `<button class="band${x.name.length>10?' long':''}" data-g="${k}" style="--b:${x.color};--i:${i}"><b>${esc(x.name)}</b><span class="done">${d ? d.length>=ROUNDS ? `${total(d)} today` : `${d.length} of ${ROUNDS} played` : esc(x.note||'')}</span></button>`; }).join('')}</nav>`;
   $('stats').onclick = stats; scrollTo(0,0);
   // A sleeve lifts when pressed and can slide out from under the finger, so what counts is the one that was pressed
   const nav = app.querySelector('nav'); at = e => e.target.closest('.band') || [...nav.children].reverse().find(b => b.offsetTop-nav.firstElementChild.offsetTop<=e.clientY-nav.getBoundingClientRect().top-8); let down = null; // a lifted sleeve leaves a gap, which still counts as that sleeve
@@ -218,7 +218,7 @@ const share = () => `Banger: ${GENRES[g.genre].name} ${g.day ? '#'+g.day : g.bea
 const until = () => { const n = new Date(), s = Math.max(0,new Date(n.getFullYear(),n.getMonth(),n.getDate()+1)-n)/6e4, h = Math.floor(s/60), min = Math.floor(s%60); return h ? `${h} hr ${min} min` : min ? `${min} min` : "under a minute"; };
 // What to play next: today's sets that aren't finished yet
 const upNext = (genre,fresh) => { const k = Object.keys(GENRES), i = k.indexOf(genre), l = [...(fresh?[genre]:[]),...k.slice(i+1),...k.slice(0,i)].filter(x => (daily(x)||[]).length<ROUNDS).slice(0,2);
-  return `<section class="next">${l.length ? `<h2>${fresh ? 'New songs are out' : 'Up next'}</h2><div>${l.map(x => `<button class="band" data-g="${x}" style="--b:${GENRES[x].color};--i:6"><b>${esc(GENRES[x].name)}</b></button>`).join('')}</div>` : '<h2>You cleared the crate</h2>'}<p class="until">New songs in <b>${until()}</b></p></section>`; };
+  return `<section class="next">${l.length ? `<h2>${fresh ? 'New songs are out' : 'Up next'}</h2><div>${l.map(x => `<button class="band${GENRES[x].name.length>10?' long':''}" data-g="${x}" style="--b:${GENRES[x].color};--i:6"><b>${esc(GENRES[x].name)}</b></button>`).join('')}</div>` : '<h2>You cleared the crate</h2>'}<p class="until">New songs in <b>${until()}</b></p></section>`; };
 const pickNext = () => app.querySelectorAll('.next .band').forEach(b => b.onclick = () => { unlock(); start(b.dataset.g,today()); });
 function count(el, to){ if (matchMedia('(prefers-reduced-motion:reduce)').matches) return; const me = run, t0 = performance.now(), f = now => { if (me!==run) return; const p = Math.min(1,Math.max(0,now-t0)/1000); el.textContent = Math.round(to*(1-(1-p)**3)); if (p<1) requestAnimationFrame(f); }; el.textContent = 0; requestAnimationFrame(f); }
 function results(){

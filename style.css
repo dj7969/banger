@@ -39,6 +39,10 @@ h1,.win b{--e:var(--side);text-shadow:1px 1px 0 var(--e),2px 2px 0 var(--e),3px 
 .band::after{content:"";position:absolute;right:9%;bottom:calc(100% + 7px);width:112px;height:17px;background:radial-gradient(circle at 50% 64px,#0000 0 40px,#171513 40px 47px,#3d3834 48px,#171513 49px 54px,#3d3834 55px,#171513 56px 62px,#0000 63px)}
 .band:last-child{padding-bottom:max(22px,env(safe-area-inset-bottom))}
 .band b{font-size:clamp(33px,min(10vw,6.4dvh),60px);text-shadow:0 1px 0 #fff8}
+.band b{white-space:nowrap}
+.band.long b{white-space:normal;font-size:clamp(22px,min(6.7vw,4.4dvh),42px)}
+.band.long .done:not(:empty){flex:none}
+.next .band.long b{font-size:clamp(17px,4.8vw,26px)}
 .band span{max-width:9.5em;font-weight:700;font-size:15px;text-align:right;font-variant-numeric:tabular-nums}
 .band:active{transform:translateY(-20px) rotateX(-2deg)}
 @media(hover:hover){.band:hover{transform:translateY(-20px) rotateX(-2deg)}}
