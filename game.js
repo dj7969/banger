@@ -78,21 +78,30 @@ const sweep = () => { const k = Object.keys(GENRES), done = finished(), pts = do
 let front = load('front','pop'); // the record facing the player
 function home(){
   leave(); const live = streak(load('stats',{}),today()), keys = Object.keys(GENRES); if (!keys.includes(front)) front = keys[0]; theme(front);
-  app.className = 'home'; app.innerHTML = `<div class="top"><span id="tag">${finished().length>1 ? finished().length===keys.length ? '<b class="live">Clean sweep</b> today' : `<b class="live">${finished().length} of ${keys.length}</b> done today` : live>1 ? `<b class="live">${live}</b> day streak` : 'Hear it. Name it. Go niche.'}</span><button id="stats" class="quiet">Your crate</button><a class="quiet" href="about.html">About</a></div><h1>Banger</h1>
+  app.className = 'home'; app.innerHTML = `<div class="room"></div><div class="room"></div><div class="top"><span id="tag">${finished().length>1 ? finished().length===keys.length ? '<b class="live">Clean sweep</b> today' : `<b class="live">${finished().length} of ${keys.length}</b> done today` : live>1 ? `<b class="live">${live}</b> day streak` : 'Hear it. Name it. Go niche.'}</span><button id="stats" class="quiet">Your crate</button><a class="quiet" href="about.html">About</a></div><h1>Banger</h1>
   <nav id="flow" class="flow" aria-label="Genres">${keys.map(k => `<button class="band" data-g="${k}" style="--b:${GENRES[k].color}" aria-label="${esc([GENRES[k].name,state(k)].filter(Boolean).join(', '))}"><span class="in t${tier(k)}"><span class="vinyl"></span><img src="${artwork(k)}" alt="" style="position:relative" draggable="false"></span></button>`).join('')}</nav>
   <section class="now"><h2 id="name"></h2><p id="note"></p><button id="go" class="main"></button></section>
   <div class="minis">${keys.map(k => `<button data-to="${k}" aria-label="Show ${esc(GENRES[k].name)}"><i class="${(daily(k)||[]).length>=ROUNDS ? 'done' : ''}"></i></button>`).join('')}</div>`;
   $('stats').onclick = stats; const flow = $('flow'), all = [...flow.children], minis = [...app.querySelectorAll('.minis button')]; let queued = 0, named = '';
-  // Records turn to face the front as they reach the middle, and the room takes that record's colour
+  // The room is two layers, even records under odd ones, so a swipe only fades one of them
+  const rooms = [...app.querySelectorAll('.room')], last = all.length-1, best = load('stats',{}).g||{}, now = app.querySelector('.now'), dots = app.querySelector('.minis');
+  const info = keys.map(k => { const d = daily(k), top = (best[k]||{}).best; return {d, note:[state(k) || (top && !GENRES[k].note ? `Your best is ${top}. Beat it` : ''),GENRES[k].note].filter(Boolean).join('. ') || 'Five new songs today'}; });
+  const pose = o => { const a = Math.min(1,Math.abs(o)), s = Math.sign(o); return `perspective(900px) translateX(${-s*(a*30+Math.max(0,Math.abs(o)-1)*42)}%) translateZ(${-a*150}px) rotateY(${-s*a*52}deg)`; };
+  // Records turn to face the front as they reach the middle. Newer browsers tie that to the scroll itself, so it never trails the finger
+  let tied = false; try { if (window.ScrollTimeline) { all.forEach((b,i) => { const at = [...new Set([0,i-1,i,i+1,last])].filter(x => x>=0 && x<=last).sort((a,b) => a-b); b.firstElementChild.animate(at.map(x => ({offset:x/last,transform:pose(i-x)})),{timeline:new ScrollTimeline({source:flow,axis:'x'}),fill:'both'}); }); tied = true; } } catch(e) {}
+  const paintRoom = (r,i) => { const c = GENRES[keys[i]].color; if (r.dataset.c!==c) { r.dataset.c = c; r.style.setProperty('--c',c); } };
+  let timer, mid = -1; const rest = () => { if (!flow.isConnected) return; flow.classList.remove('moving'); theme(front); save('front',front); mid = keys.indexOf(front); all.forEach((b,i) => b.classList.toggle('mid',i===mid)); };
   const lay = () => {
-    queued = 0; if (!flow.isConnected) return; const w = all[0].offsetWidth, x = flow.scrollLeft/w, near = Math.max(0,Math.min(all.length-1,Math.round(x)));
-    all.forEach((b,i) => { const o = i-x, a = Math.min(1,Math.abs(o)), s = Math.sign(o); b.style.zIndex = 50-Math.round(Math.abs(o)*4); b.firstElementChild.style.transform = `perspective(900px) translateX(${-s*(a*w*.3+Math.max(0,Math.abs(o)-1)*w*.42)}px) translateZ(${-a*150}px) rotateY(${-s*a*52}deg)`; b.classList.toggle('mid',i===near); });
-    const k = keys[near]; if (k===named) return; named = front = k; save('front',k); theme(k); $('name').textContent = GENRES[k].name; const d = daily(k); const top = ((load('stats',{}).g||{})[k]||{}).best; $('note').textContent = [state(k) || (top && !GENRES[k].note ? `Your best is ${top}. Beat it` : ''),GENRES[k].note].filter(Boolean).join('. ') || 'Five new songs today'; $('go').textContent = d ? d.length>=ROUNDS ? 'See your score' : 'Finish today' : 'Play';
+    queued = 0; if (!flow.isConnected) return; const x = Math.max(0,Math.min(last,flow.scrollLeft/all[0].offsetWidth)), near = Math.round(x), low = Math.min(last-1,Math.floor(x)), odd = low%2 ? low : low+1;
+    if (!tied) all.forEach((b,i) => { b.firstElementChild.style.transform = pose(i-x); });
+    paintRoom(rooms[0],low%2 ? low+1 : low); paintRoom(rooms[1],odd); rooms[1].style.opacity = 1-Math.abs(x-odd);
+    const k = keys[near]; if (k===named) return; named = front = k; if (mid>=0 && mid!==near) { all[mid].classList.remove('mid'); mid = -1; }
+    all.forEach((b,i) => { b.style.zIndex = 50-Math.abs(i-near); }); [now,dots].forEach(e => e.style.setProperty('--c',GENRES[k].color)); $('name').textContent = GENRES[k].name; const {d,note} = info[near]; $('note').textContent = note; $('go').textContent = d ? d.length>=ROUNDS ? 'See your score' : 'Finish today' : 'Play';
     minis.forEach(m => m.setAttribute('aria-pressed',m.dataset.to===k));
   };
   const face = (k,smooth) => flow.scrollTo({left:keys.indexOf(k)*all[0].offsetWidth,behavior:smooth&&!calm()?'smooth':'instant'}), open = k => { const b = all[keys.indexOf(k)].firstElementChild.getBoundingClientRect(); front = k; save('front',k); lobby(k); arrive(b); };
-  flow.onscroll = () => { queued = queued || requestAnimationFrame(lay); }; all.forEach(b => { b.onclick = () => open(b.dataset.g); b.onfocus = () => { if (b.matches(':focus-visible')) setTimeout(() => flow.isConnected && face(b.dataset.g),30); }; }); minis.forEach(m => m.onclick = () => face(m.dataset.to,true)); $('go').onclick = () => open(front);
-  onresize = () => { if (flow.isConnected) { face(front); lay(); } }; face(front); lay(); scrollTo(0,0);
+  flow.onscroll = () => { flow.classList.add('moving'); clearTimeout(timer); timer = setTimeout(rest,120); queued = queued || requestAnimationFrame(lay); }; all.forEach(b => { b.onclick = () => open(b.dataset.g); b.onfocus = () => { if (b.matches(':focus-visible')) setTimeout(() => flow.isConnected && face(b.dataset.g),30); }; }); minis.forEach(m => m.onclick = () => face(m.dataset.to,true)); $('go').onclick = () => open(front);
+  onresize = () => { if (flow.isConnected) { face(front); lay(); } }; face(front); lay(); rest(); scrollTo(0,0);
 }
 // The record picked at home travels to its place on the genre page
 function arrive(from){ const el = app.querySelector('.hero .face'); if (!el || calm() || !from.width) return; const to = el.getBoundingClientRect(); el.animate([{transform:`translate(${from.left+from.width/2-to.left-to.width/2}px,${from.top+from.height/2-to.top-to.height/2}px) translateX(-17%) scale(${from.width/to.width})`},{}],{duration:480,easing:'cubic-bezier(.2,.8,.2,1)'}); }

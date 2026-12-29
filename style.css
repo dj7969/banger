@@ -7,7 +7,7 @@
 html{background:var(--dark);-webkit-text-size-adjust:100%}
 body{margin:0;color:var(--paper);font:500 17px/1.45 Archivo,system-ui,sans-serif;overflow-x:hidden}
 body::before{content:"";position:fixed;inset:0;z-index:-2;pointer-events:none}
-body::before{background:radial-gradient(75% 48% at 50% 30%,color-mix(in oklab,var(--c) 74%,#1a0f1c),#0000),linear-gradient(var(--dark),var(--wall) 32%,var(--dark) 78%)}
+body::before,.room{background:radial-gradient(75% 48% at 50% 30%,color-mix(in oklab,var(--c) 74%,#1a0f1c),#0000),linear-gradient(var(--dark),var(--wall) 32%,var(--dark) 78%)}
 button,input{font:inherit;color:inherit}
 button{cursor:pointer;border:0;touch-action:manipulation;-webkit-tap-highlight-color:#0000}
 :focus-visible{outline:3px solid var(--paper);outline-offset:3px}
@@ -38,7 +38,10 @@ a{color:inherit;text-underline-offset:4px}
 .flow{--s:min(60vw,35dvh,360px);display:flex;align-items:flex-start;flex:1 0 auto;align-content:center;padding:calc(var(--s)*.16) calc(50% - var(--s)/2) 0;height:calc(var(--s)*1.3);overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none;position:relative;z-index:1}
 .flow::-webkit-scrollbar{display:none}
 .flow .band{flex:none;width:var(--s);height:var(--s);padding:0;background:none;position:relative;scroll-snap-align:center;outline-offset:-3px}
-.flow .in{position:absolute;inset:0;display:block;box-shadow:0 26px 34px -20px #000b}
+.room{--wall:color-mix(in oklab,var(--c) 42%,#120d14);--dark:color-mix(in oklab,var(--c) 21%,#0d080f);position:fixed;inset:0;z-index:-1;pointer-events:none;will-change:opacity}
+.now,.minis{--soft:color-mix(in srgb,var(--paper) 74%,var(--c))}
+:root:has(.home){transition:none}.moving .mid,.moving .vinyl::after{animation-play-state:paused!important}
+.flow .in{will-change:transform;position:absolute;inset:0;display:block;box-shadow:0 26px 34px -20px #000b}
 .flow img,.hero img,.next img{display:block;width:100%;height:100%;border-radius:3px}
 .flow .in::after,.hero .face::after,.next .band i::after{content:"";position:absolute;inset:0;border-radius:3px;background:linear-gradient(112deg,#fff5,#fff0 30%,#0000 70%,#0004);box-shadow:inset 1px 1px 0 #fff6,inset -1px -1px 0 #0005}
 .vinyl{position:absolute;inset:2.5%;border-radius:50%;background:conic-gradient(from 20deg,#fff0 0 6%,#fff5 11%,#fff0 17% 53%,#fff4 60%,#fff0 67%),radial-gradient(circle,#120e10 0 2.5%,var(--b,var(--c)) 3% 17%,#0000 17.5%),repeating-radial-gradient(circle,#2f2a2d 0 1px,#141113 1px 4px)}
