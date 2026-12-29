@@ -37,7 +37,7 @@ async function play(url, secs){ if (!url) return 'none'; if (audio.src!==url) au
 // Clip links expire after a while, so a failed one is looked up again
 let disc = null; // the song on the record now
 async function sound(t, secs){
-  disc = t; const me = run, r = await play(t.preview,secs); if (r===true) return true; if (r==='NotAllowedError' || !(t.id>0) || me!==run) return false;
+  Mic.stop(); disc = t; const me = run, r = await play(t.preview,secs); if (r===true) return true; if (r==='NotAllowedError' || !(t.id>0) || me!==run) return false;
   try { const f = await deezer('track/'+t.id); if (me!==run || !f.preview) return me!==run; t.preview = f.preview; return await play(t.preview,secs)===true; } catch(e) { return false; }
 }
 function paint(){
@@ -57,7 +57,7 @@ async function lift(){
 
 // ---- Home
 let g = null, run = 0, ticker;
-const leave = () => { run++; g = null; hush(); clearInterval(ticker); heat(0); vinyl(load('stats',{})); };
+const leave = () => { run++; Mic.stop(); g = null; hush(); clearInterval(ticker); heat(0); vinyl(load('stats',{})); };
 // Every screen is a step in the browser's history, so swiping back goes back a screen instead of leaving
 const DEEP = {lobby:1,stats:1,play:2}; let last;
 function mark(v, genre){ const s = history.state||{}, r = s.r||0, up = DEEP[v]>r; last = genre||last; history[up?'pushState':'replaceState']({v,genre,r:DEEP[v],d:(s.d||0)+(up?1:0)},''); }
@@ -172,13 +172,21 @@ const bar = () => `<div class="top"><button id="back" class="quiet">Exit</button
 async function round(){
   const me = ++run, game = g, i = g.res.length; if (i>=ROUNDS) return results(); clearInterval(ticker); hush(); heat(inRow());
   app.className = 'play'; app.innerHTML = `${bar()}<div class="stage"><button id="hold" class="off" aria-label="Play the music" hidden><i></i></button><div id="sleeve" class="sleeve"><div class="sway"><div class="tilt" id="tilt"><div class="box" id="box"><div class="cover"></div><div class="q"><span>?</span></div><s class="l"></s><s class="r"></s><s class="t"></s><s class="b"></s></div></div></div><div class="deck"><div class="disc"><div class="plate"><i></i></div><div class="sheen"></div></div><div class="arm"></div></div></div></div><div class="desk"><h2 id="ask">Loading the next song…</h2><p id="sub"></p><div id="clips" class="clips" hidden>${CLIPS.map((s,k) => `<i><b>×${MULT[k]}</b><em>${s} sec</em></i>`).join('')}</div><div id="clock" class="clock" hidden><div></div></div>
-  <form id="f" autocomplete="off" hidden><input id="ans" type="text" enterkeyhint="go" autocapitalize="words" autocorrect="off" spellcheck="false" maxlength="90" aria-label="Your answer"><button class="main">Go</button></form><p id="msg" role="status"></p><div id="acts" class="acts"></div></div>`;
+  <form id="f" autocomplete="off" hidden><input id="ans" type="text" enterkeyhint="go" autocapitalize="words" autocorrect="off" spellcheck="false" maxlength="90" aria-label="Your answer">${Speech ? '<button id="mic" type="button" aria-label="Say your answer" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8.5" y="2.5" width="7" height="12" rx="3.5"/><path d="M5 11.5a7 7 0 0 0 14 0M12 18.5v3"/></svg></button>' : ''}<button class="main">Go</button></form><p id="msg" role="status"></p><div id="acts" class="acts"></div></div>`;
   disc = null; $('hold').onclick = lift; $('hold').onpointerdown = $('hold').onmousedown = e => e.preventDefault(); // keeps the keyboard up while typing
   $('back').onclick = () => back(); scrollTo(0,0); let r;
   try { r = await prepare(game,i); } catch(e) { if (me!==run) return; $('ask').textContent = "Couldn't reach the music"; $('sub').textContent = 'Deezer, which plays the clips, didn\'t answer. Check your connection and try again.'; $('acts').innerHTML = '<button id="again" class="main">Try again</button>'; $('again').onclick = round; return; }
   if (me!==run) return; prepare(game,i+1)?.catch(() => {}); listen(me,r);
 }
 function shake(msg){ $('msg').textContent = msg; $('ans').value = ''; $('ans').focus({preventScroll:true}); $('f').classList.remove('shake'); void $('f').offsetWidth; $('f').classList.add('shake'); }
+// Tap the mic, say it. best(guesses) picks which of the phone's guesses to use; then(text) runs once it's in the box.
+function talk(me, best, then){
+  const b = $('mic'); if (!b) return; b.onclick = () => {
+    if (Mic.on) return Mic.stop(); hush(); const box = $('ans'), hint = box.placeholder, mine = () => me===run && box.isConnected; box.blur(); box.value = ''; box.placeholder = 'Listening…'; $('msg').textContent = ''; b.classList.add('on'); b.setAttribute('aria-pressed','true');
+    Mic.start({hear:t => { if (mine()) box.value = t; }, say:l => { if (mine()) then(box.value = best(l)); }, fail:m => { if (mine()) $('msg').textContent = m; }, done:() => { b.classList.remove('on'); b.setAttribute('aria-pressed','false'); if (box.placeholder==='Listening…') box.placeholder = hint; }});
+  };
+}
+const fixed = (typed,title) => `Spell check: "${typed}" → "${title}"`;
 function listen(me, {song,list}){
   const was = kept(); let step = was ? Math.min(was.s,CLIPS.length-1) : 0; save('heard',[song.ref,...load('heard',[]).filter(r => r!==song.ref)].slice(0,60)); const zones = [...$('clips').children], worth = () => { $('more').textContent = step<CLIPS.length-1 ? `Hear ${CLIPS[step+1]} seconds` : 'Give up'; zones.forEach((z,k) => { z.className = k<step ? 'gone' : k===step ? 'now' : ''; }); if (step===CLIPS.length-1) $('sub').textContent = `Hint: it's by ${song.artist}`; $('fill')?.remove(); zones[step].insertAdjacentHTML('beforeend','<u id="fill"></u>'); };
   $('ask').textContent = "What's this song?"; if (g.again===song.ref) $('sub').textContent = 'Rematch. You missed this one before.'; $('hold').hidden = false; $('clips').hidden = $('f').hidden = false; $('ans').placeholder = 'Song title';
@@ -186,9 +194,11 @@ function listen(me, {song,list}){
   const clip = async () => { Fx.needle(); if (!await sound(song,CLIPS[step]) && me===run) $('msg').textContent = 'Tap "Play" to start the music.'; };
   const more = () => { if (step>=CLIPS.length-1) return named(me,{song,list},CLIPS.length); step++; keep({s:step}); worth(); clip(); };
   $('play').onclick = () => { $('msg').textContent = ''; audio.paused ? clip() : hush(); }; $('more').onclick = () => { $('msg').textContent = ''; more(); };
-  $('f').onsubmit = e => { e.preventDefault(); const v = $('ans').value.trim(); if (!v) return;
-    if (Math.min(titleGap(v,song.title,song.artist),titleGap(v,song.full,song.artist))<9) return named(me,{song,list},step);
-    if (gap(flat(v),flat(song.artist))<9) return shake(`${song.artist} is right. Which song?`);
+  // A wrong guess here costs a clip, so what the phone heard waits in the box for them to check
+  talk(me, l => l.find(t => isIt(t,song,list)) || l[0], () => { $('msg').textContent = 'Heard you right? Tap Go.'; });
+  $('f').onsubmit = e => { e.preventDefault(); const v = $('ans').value.trim(); if (!v) return; Mic.stop();
+    if (isIt(v,song,list)) return named(me,{song,list},step,v);
+    if (near(flat(v),flat(song.artist))<9) return shake(`${song.artist} is right. Which song?`);
     const last = step>=CLIPS.length-1; if (last) return named(me,{song,list},CLIPS.length); more(); shake(`Not "${v}". Here's more of it.`); };
   if (was && was.named) return named(me,{song,list},was.s); clip();
 }
@@ -197,23 +207,27 @@ const cover = (url,alt) => { const s = $('sleeve'), c = s.querySelector('.cover'
   if (!s.classList.contains('open')) { put(); s.classList.add('open'); return; }
   if (matchMedia('(prefers-reduced-motion:reduce)').matches) return put(); $('box').animate([{transform:'rotateY(0deg)'},{transform:'rotateY(360deg)'}],{duration:850,easing:'cubic-bezier(.3,.6,.2,1)'}); setTimeout(put,190); };
 addEventListener('pointermove',e => { const t = $('tilt'); if (t) t.style.transform = `rotateY(${(e.clientX/innerWidth-.5)*34}deg) rotateX(${(.5-e.clientY/innerHeight)*20}deg)`; },{passive:true});
-function named(me, {song,list}, step){
+function named(me, {song,list}, step, typed){
   const at = g.res.length, m = MULT[step], pts = BASE*m, sum = total(g.res)+pts; sound(song); keep({s:step,named:1}); cover(song.cover,`${song.title} by ${song.artist}`); app.classList.add('dig');
   save('lost',[...(m ? [] : [song.ref]),...load('lost',[]).filter(r => r!==song.ref)].slice(0,80));
-  $('clips').remove(); $('f').hidden = true; $('msg').textContent = ''; $('ans').blur();
+  $('clips').remove(); $('f').hidden = true; $('msg').textContent = typed && Math.min(titleGap(typed,song.title,song.artist),titleGap(typed,song.full,song.artist)) ? fixed(typed,song.title) : ''; $('ans').blur();
   $('ask').insertAdjacentHTML('beforebegin',`<div class="win"><b id="won">${m ? BASE : 0}</b><span>points</span>${m>1 ? `<strong id="times">×${m}</strong>` : ''}</div>`); $('ask').textContent = m ? g.again===song.ref ? 'Got it this time' : 'You got it' : 'Missed it'; $('sub').textContent = `"${song.title}" by ${song.artist}`; const hot = m ? inRow()+1 : 0; if (m) heat(hot); else { heat(0); flash('out'); Fx.miss(); } if (hot>1) $('sub').insertAdjacentHTML('afterend',`<p class="hot">${hot===ROUNDS ? 'All five' : `${hot} in a row`}</p>`);
   $('acts').innerHTML = '<button id="on" class="main">Go niche</button>'; $('on').onclick = () => { app.querySelector('.win').remove(); app.querySelector('.hot')?.remove(); reveal(me,{song,list},step); }; $('on').focus({preventScroll:true}); scrollTo(0,0);
   const top = app.querySelector('.top b'); if (!m) return; const w = $('won'), slam = () => { if (me!==run) return; if (g.res.length===at) top.textContent = sum+' pts'; if (!w.isConnected) return; w.textContent = pts; w.parentNode.classList.add('pop'); Fx.slam(m); flash(m===4?'glow':''); if (m===4) burst(24); }; m>1 ? setTimeout(slam,650) : slam();
 }
 function reveal(me, {song,list}, step){
   $('f').hidden = false; $('clock').hidden = false; const picks = song.picks; $('clock').insertAdjacentHTML('beforebegin',song.wonder ? picks ? `<div id="picks" class="picks">${picks.map(x => `<button class="second">${esc(x.title)}</button>`).join('')}</div>` : '' : meter()); $('ask').innerHTML = song.wonder ? `What else did <mark>${esc(song.artist)}</mark> make?` : `Name another <mark>${esc(song.artist)}</mark> song`; $('sub').textContent = !song.wonder ? 'The more niche, the more points.' : picks ? 'One-hit wonder. The real one gets 60 points.' : 'One-hit wonder. Any other song of theirs is worth 100.';
-  $('msg').textContent = ''; $('ans').value = ''; $('ans').placeholder = picks ? 'Know one? Type it for 100' : `Another ${song.artist} song`; if (!picks) $('ans').focus({preventScroll:true});
+  $('msg').textContent = ''; $('ans').value = ''; $('ans').placeholder = picks ? 'Another, for 100' : 'Song title'; if (!picks) $('ans').focus({preventScroll:true});
   $('acts').innerHTML = '<button id="pass" class="second">Pass</button>'; let left = DIG*1000, at = Date.now(), busy = false, over = false, bell = false; const hand = $('clock').firstElementChild;
-  const end = hit => { if (over || me!==run) return; over = true; clearInterval(ticker); score({song,list},step,hit); };
-  clearInterval(ticker); ticker = setInterval(() => { const n = Date.now(); if (!busy) left -= n-at; at = n; hand.style.width = Math.max(0,left/DIG/10)+'%'; $('clock').classList.toggle('late',left<8000); if (left<=0 && !busy) { if (!bell && $('ans').value.trim()) { bell = true; $('f').requestSubmit(); } else end(null); } },100);
+  const end = hit => { if (over || me!==run) return; over = true; Mic.stop(); clearInterval(ticker); score({song,list},step,hit); };
+  clearInterval(ticker); ticker = setInterval(() => { const n = Date.now(); if (!busy) left -= n-at; at = n; hand.style.width = Math.max(0,left/DIG/10)+'%'; $('clock').classList.toggle('late',left<8000); if (left<=0 && !busy && !Mic.on) { if (!bell && $('ans').value.trim()) { bell = true; $('f').requestSubmit(); } else end(null); } },100);
+  // A wrong try costs nothing here, so it goes straight in
+  const fit = t => Math.min(9,...list.map(x => titleGap(t,x.full,song.artist)));
+  talk(me, l => l.map((t,i) => ({t,i,d:fit(t)})).sort((a,b) => a.d-b.d || a.i-b.i)[0].t, () => $('f').requestSubmit());
   $('pass').onclick = () => end(null); if (picks) [...$('picks').children].forEach((b,i) => b.onclick = () => { if (!busy) end(picks[i].real ? {...picks[i].real,lv:3} : null); });
-  $('f').onsubmit = async e => { e.preventDefault(); const v = $('ans').value.trim(); if (!v || busy || over) return; busy = true; $('msg').textContent = 'Checking…'; let r;
+  $('f').onsubmit = async e => { e.preventDefault(); const v = $('ans').value.trim(); if (!v || busy || over) return; Mic.stop(); busy = true; $('msg').textContent = 'Checking…'; let r;
     try { r = await dig(song,list,v); } catch(e) { r = {down:true}; } if (me!==run || over) return; busy = false;
+    if (r.hit && titleGap(v,r.hit.full,song.artist)) r.hit = {...r.hit,typed:v};
     if (r.hit) return end(song.wonder ? {...r.hit,lv:LEVELS.length-1} : r.hit); if (bell) { if (!r.down) return end(null); bell = false; left = 6000; } shake(r.skit ? "Intros, outros and skits don't count. Name a real song." : r.same ? "That's the one you just heard. Name a different one." : r.down ? "Couldn't check that one. Try again." : `Couldn't find "${v}" by ${song.artist}. Try another.`); };
 }
 function score({song,list}, step, hit){
@@ -224,7 +238,7 @@ function score({song,list}, step, hit){
   if (hit) { sound(hit.preview ? hit : song); if (hit.cover) cover(hit.cover,`${hit.title} by ${song.artist}`); }
   const near = !wonder && hit && hit.pos && lv<LEVELS.length-1 ? [1,2,3].find(k => hit.pos+k<=n && levelFor(hit.pos+k,n)>lv) : 0, at = hit ? hit.pos || n+1 : 0, deeper = list.filter(t => t.pos>Math.max(at,n*.5) && t.preview), tip = deeper[Math.floor(deeper.length*.6)], sum = total(g.res);
   app.classList.add('dig'); app.querySelector('.desk').innerHTML = `<div class="win"><b id="won">0</b><span>points</span></div><h2 id="lv">${hit ? '&nbsp;' : 'No points this time'}</h2>${meter(hit&&(wonder ? 'One-hit wonder' : hit.pos?'#'+hit.pos:'Off the chart'))}
-  <p>${wonder ? hit ? `"${esc(hit.title)}" is one of theirs. ${lv===5 ? `Hardly anyone can name a second ${esc(song.artist)} song.` : 'Nice pick.'}` : answer ? `${esc(song.artist)} also made "${esc(answer)}".` : `You needed another ${esc(song.artist)} song.` : hit ? hit.pos ? `"${esc(hit.title)}" is ${esc(song.artist)}'s #${hit.pos} most played song.${near ? ` So close: ${near} ${near===1?'spot':'spots'} from ${LEVELS[levelFor(hit.pos+near,n)].pts} points.` : ''}` : `"${esc(hit.title)}" isn't even in ${esc(song.artist)}'s top ${n}.` : `You needed another ${esc(song.artist)} song.`}${tip && !wonder && !near ? ` ${hit ? 'Even more niche' : 'You could have said'}: "${esc(tip.title)}".` : ''}</p><p class="goal">${goal(sum)}</p>
+  <p>${wonder ? hit ? `"${esc(hit.title)}" is one of theirs. ${lv===5 ? `Hardly anyone can name a second ${esc(song.artist)} song.` : 'Nice pick.'}` : answer ? `${esc(song.artist)} also made "${esc(answer)}".` : `You needed another ${esc(song.artist)} song.` : hit ? hit.pos ? `"${esc(hit.title)}" is ${esc(song.artist)}'s #${hit.pos} most played song.${near ? ` So close: ${near} ${near===1?'spot':'spots'} from ${LEVELS[levelFor(hit.pos+near,n)].pts} points.` : ''}` : `"${esc(hit.title)}" isn't even in ${esc(song.artist)}'s top ${n}.` : `You needed another ${esc(song.artist)} song.`}${tip && !wonder && !near ? ` ${hit ? 'Even more niche' : 'You could have said'}: "${esc(tip.title)}".` : ''}</p>${hit&&hit.typed ? `<p class="goal">${esc(fixed(hit.typed,hit.title))}</p>` : ''}<p class="goal">${goal(sum)}</p>
   <div class="acts"><button id="next" class="main">${g.res.length<ROUNDS ? 'Next song' : 'See your score'}</button></div>`;
   $('next').onclick = round; $('next').focus({preventScroll:true}); scrollTo(0,0);
   const top = app.querySelector('.top b'); if (hit) land(me(),hit.pos,n,lv,() => { top.textContent = sum+' pts'; });

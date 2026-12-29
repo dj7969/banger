@@ -33,17 +33,40 @@ function dist(a,b,max){
 const digits = s => s.replace(/\D/g,'');
 // 0 = same, 1 or 2 = small typo, 9 = different
 function gap(a,b){ if (!a || !b) return 9; if (a===b) return 0; const n = Math.min(a.length,b.length), max = n>=9?2:n>=5?1:0; if (!max || digits(a)!==digits(b)) return 9; const d = dist(a,b,max); return d<=max?d:9; }
-// What the player may have meant: the words as typed, and without "by Artist"
+// Spell check for what players type. Two or three wrong letters pass in a long name, fewer in a short one.
+// Slips people really make (a wrong vowel, c for k, a doubled or silent letter) cost half, so random letters run out of room.
+const ALIKE = ['aeiouy','ckqsxz','dt','mn','fvp','bp','gj'], swap = (a,b) => ALIKE.some(g => g.includes(a) && g.includes(b)) ? .5 : 1, vowels = s => s.replace(/[^aeiouy]/g,'');
+function slips(a,b){
+  const extra = (s,i) => s[i-1]===s[i-2] || s[i-1]===s[i] || 'aeiouh'.includes(s[i-1]) ? .5 : 1, add = (x,c) => [x[0]+c,x[1]+1], low = (x,y) => y[0]<x[0] || y[0]===x[0] && y[1]<x[1] ? y : x;
+  let p = [[0,0]], pp; for (let j=1;j<=b.length;j++) p.push(add(p[j-1],extra(b,j)));
+  for (let i=1;i<=a.length;i++) { const c = [add(p[0],extra(a,i))]; for (let j=1;j<=b.length;j++) { let m = a[i-1]===b[j-1] ? p[j-1] : add(p[j-1],swap(a[i-1],b[j-1])); m = low(low(m,add(p[j],extra(a,i))),add(c[j-1],extra(b,j))); if (i>1&&j>1&&a[i-1]===b[j-2]&&a[i-2]===b[j-1]) m = low(m,add(pp[j-2],1)); c.push(m); } pp = p; p = c; }
+  return p[b.length]; // [cost, letters changed]
+}
+// 0 = same, up to 3 = misspelled, 9 = different
+function near(a,b){
+  if (!a || !b) return 9; if (a===b) return 0; const n = Math.min(a.length,b.length); if (n<4 || Math.abs(a.length-b.length)>4 || digits(a)!==digits(b)) return 9;
+  const [cost,letters] = slips(a,b), [most,max] = n>=12 ? [3,4] : n>=10 ? [3,3] : n>=7 ? [2,3] : n>=5 ? [1,2] : [.5,1]; if (n===4 && a.length===b.length && vowels(a)!==vowels(b)) return 9; return cost<=most && letters<=max ? cost : 9;
+}
+// What the player may have meant: the words as typed, without "by Artist", and without "I think it's"
+let lastRead = '', lastOut; // the same answer is checked against hundreds of titles in a row
 function readings(typed, artist){
+  const key = typed+'\n'+artist; if (key===lastRead) return lastOut;
   const t = norm(typed), a = norm(artist), out = [t, t.replace(/ by .*$/,'')];
   for (const cut of [' by '+a,' '+a]) if (t.endsWith(cut)) out.push(t.slice(0,-cut.length)); if (t.startsWith(a+' ')) out.push(t.slice(a.length+1));
-  return [...new Set(out.map(flat))].filter(Boolean);
+  const w = t.split(' '), k = a.split(' ').length; if (a.length>4 && w.length>k) { if (near(flat(w.slice(-k).join(' ')),flat(a))<9) out.push(w.slice(0,-k).join(' ').replace(/ by$/,'')); if (near(flat(w.slice(0,k).join(' ')),flat(a))<9) out.push(w.slice(k).join(' ')); }
+  for (const o of [...out]) out.push(o.replace(/^((um|uh|oh|maybe|i think|i know|is it|is this|it is|its|this is|thats|that is) )+/,''));
+  lastRead = key; return lastOut = [...new Set(out.map(flat))].filter(Boolean);
 }
 // Stylised titles, and how people actually type them
 const SPOKEN = Object.fromEntries(Object.entries({'EVIL J0RDAN':'evil jordan','FE!N':'fein|fiend','good 4 u':'good for you|good for u','EARFQUAKE':'earthquake','BAND4BAND':'band for band','act ii: date @ 8':'act 2 date at 8|act ii date at 8|act two date at eight|date at 8|date @ 8','PRBLMS':'problems','fukumean':'fuck you mean|fuk u mean|fuck u mean','XO Tour Llif3':'xo tour life|xo tour lif3','Sally, When The Wine Runs Out':'sally|when the wine runs out','thank u, next':'thank you next','U Got It Bad':'you got it bad','Thinkin Bout You':'thinking about you|thinkin about you','Sorry Bout That':'sorry about that','Pink + White':'pink and white','In Ha Mood':'in her mood','We R Who We R':'we are who we are','California Gurls':'california girls','Come & Get It':'come and get it','We Are Never Ever Getting Back Together':'we are never getting back together|never getting back together','Lovin On Me':'loving on me',"Boo'd Up":'booed up'}).map(([t,l]) => [flat(t),l.split('|').map(flat)]));
 function titleGap(typed, title, artist){
   const base = [...new Set([core(title),nice(title),noFeat(title)].map(flat))], forms = base.concat(base.flatMap(f => Object.hasOwn(SPOKEN,f) ? SPOKEN[f] : [])); let best = 9;
-  for (const t of readings(typed,artist)) for (const f of forms) best = Math.min(best,gap(t,f)); return best;
+  for (const t of readings(typed,artist)) for (const f of forms) best = Math.min(best,near(t,f)); return best;
+}
+// Is this the song playing? A near miss doesn't count when it's exactly the name of some other song.
+function isIt(text, song, list){
+  const d = Math.min(titleGap(text,song.title,song.artist),titleGap(text,song.full,song.artist)); if (d===0 || d===9) return d===0;
+  return ![...Object.values(BYREF).map(s => s.title),...list.map(t => t.full)].some(t => { const f = flat(core(t)); return f!==flat(core(song.full)) && f!==flat(core(song.title)) && readings(text,song.artist).includes(f); });
 }
 
 // ---- Finding songs
