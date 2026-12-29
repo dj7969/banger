@@ -20,7 +20,7 @@ function apart(l){
 }
 function pickSet(genre, day, fixed){
   if (fixed) return {songs:fixed, spare:shuffled(GENRES[genre].songs)};
-  const all = GENRES[genre].songs, per = Math.floor(all.length/ROUNDS); if (!day) { const heard = load('heard',[]), now = pickSet(genre,today()).songs, w = s => now.includes(s) ? 2 : heard.includes(s.ref) ? 1 : 0, l = apart(shuffled(all).sort((a,b) => w(a)-w(b))); return {songs:l.slice(0,ROUNDS), spare:l.slice(ROUNDS)}; }
+  const all = day && day<3 ? OLD[genre] : GENRES[genre].songs, per = Math.floor(all.length/ROUNDS); if (!day) { const heard = load('heard',[]), now = pickSet(genre,today()).songs, w = s => now.includes(s) ? 2 : heard.includes(s.ref) ? 1 : 0, l = apart(shuffled(all).sort((a,b) => w(a)-w(b))); return {songs:l.slice(0,ROUNDS), spare:l.slice(ROUNDS)}; }
   const d = Math.max(0,day-1), l = apart(shuffled(all, Math.floor(d/per)*7919+[...genre].reduce((n,c) => n*31+c.charCodeAt(0),MIX))), at = d%per*ROUNDS;
   return {songs:l.slice(at,at+ROUNDS), spare:[...l.slice(at+ROUNDS),...l.slice(0,at)]};
 }
@@ -54,7 +54,7 @@ async function lift(){
 
 // ---- Home
 let g = null, run = 0, ticker;
-const leave = () => { run++; g = null; hush(); clearInterval(ticker); };
+const leave = () => { run++; g = null; hush(); clearInterval(ticker); heat(0); vinyl(load('stats',{})); };
 // Every screen is a step in the browser's history, so swiping back goes back a screen instead of leaving
 const DEEP = {lobby:1,stats:1,play:2}; let last;
 function mark(v, genre){ const s = history.state||{}, r = s.r||0, up = DEEP[v]>r; last = genre||last; history[up?'pushState':'replaceState']({v,genre,r:DEEP[v],d:(s.d||0)+(up?1:0)},''); }
@@ -64,14 +64,16 @@ const theme = genre => { const c = genre ? GENRES[genre].color : '#f2553d'; docu
 // A song has two separate halves of 100: naming it (25 times the clip's multiplier), then how niche the second answer is
 const guessPts = r => BASE*MULT[r.s], nichePts = r => r.l>=0 ? LEVELS[r.l].pts : 0, FULL = ROUNDS*200;
 const total = res => res.reduce((n,r) => n+guessPts(r)+nichePts(r),0), daily = genre => { const d = load('day',{}); return d.n===today() ? d[genre] : null; };
-const streak = st => st.last>=today()-1 ? st.streak : 0;
+const sum = k => ((load('stats',{}).g||{})[k]||{}).sum||0, tier = k => tierOf(sum(k)); // daily points in a genre, and the sleeve they've earned
+// Songs named in a row, counting back from the latest
+const inRow = () => { let n = 0; while (n<g.res.length && g.res[g.res.length-1-n].s<CLIPS.length) n++; return n; };
 const calm = () => matchMedia('(prefers-reduced-motion:reduce)').matches;
 const state = k => { const d = daily(k); return d ? d.length>=ROUNDS ? `${total(d)} today` : `${d.length} of ${ROUNDS} played` : ''; };
 let front = load('front','pop'); // the record facing the player
 function home(){
-  leave(); const live = streak(load('stats',{})), keys = Object.keys(GENRES); if (!keys.includes(front)) front = keys[0]; theme(front);
-  app.className = 'home'; app.innerHTML = `<u class="beam"></u><u class="beam"></u><div class="top"><span>${live>1 ? `${live} day streak` : 'Hear it. Name it. Go niche.'}</span><button id="stats" class="quiet">Your crate</button><a class="quiet" href="about.html">About</a></div><h1>Banger</h1>
-  <nav id="flow" class="flow" aria-label="Genres">${keys.map(k => `<button class="band" data-g="${k}" style="--b:${GENRES[k].color}" aria-label="${esc([GENRES[k].name,state(k)].filter(Boolean).join(', '))}"><span class="in"><span class="vinyl"></span><img src="${artwork(k)}" alt="" style="position:relative" draggable="false"></span></button>`).join('')}</nav>
+  leave(); const live = streak(load('stats',{}),today()), keys = Object.keys(GENRES); if (!keys.includes(front)) front = keys[0]; theme(front);
+  app.className = 'home'; app.innerHTML = `<u class="beam"></u><u class="beam"></u><div class="top"><span>${live>1 ? `<b class="live">${live}</b> day streak` : 'Hear it. Name it. Go niche.'}</span><button id="stats" class="quiet">Your crate</button><a class="quiet" href="about.html">About</a></div><h1>Banger</h1>
+  <nav id="flow" class="flow" aria-label="Genres">${keys.map(k => `<button class="band" data-g="${k}" style="--b:${GENRES[k].color}" aria-label="${esc([GENRES[k].name,state(k)].filter(Boolean).join(', '))}"><span class="in t${tier(k)}"><span class="vinyl"></span><img src="${artwork(k)}" alt="" style="position:relative" draggable="false"></span></button>`).join('')}</nav>
   <section class="now"><h2 id="name"></h2><p id="note"></p><button id="go" class="main"></button></section>
   <div class="minis">${keys.map(k => `<button data-to="${k}" aria-label="Show ${esc(GENRES[k].name)}"><img src="${artwork(k)}" alt=""></button>`).join('')}</div>`;
   $('stats').onclick = stats; const flow = $('flow'), all = [...flow.children], minis = [...app.querySelectorAll('.minis button')]; let queued = 0, named = '';
@@ -88,7 +90,7 @@ function home(){
 }
 // The record picked at home travels to its place on the genre page
 function arrive(from){ const el = app.querySelector('.hero .face'); if (!el || calm() || !from.width) return; const to = el.getBoundingClientRect(); el.animate([{transform:`translate(${from.left+from.width/2-to.left-to.width/2}px,${from.top+from.height/2-to.top-to.height/2}px) translateX(-17%) scale(${from.width/to.width})`},{}],{duration:480,easing:'cubic-bezier(.2,.8,.2,1)'}); }
-const hero = k => `<div class="hero"><div class="face"><div class="vinyl"></div><img src="${artwork(k)}" alt="" style="position:relative"></div></div>`;
+const hero = k => `<div class="hero"><div class="face t${tier(k)}"><div class="vinyl"></div><img src="${artwork(k)}" alt="" style="position:relative"></div></div>`;
 // ---- Challenges. The link carries the genre, the five songs and the score to beat: #2-rock-3a-31-3k-3p-37-560
 const link = () => `${location.origin}${location.pathname}#2-${[g.genre,...g.res.map(r => r.ref),total(g.res)].join('-')}`;
 function readLink(){
@@ -101,27 +103,28 @@ function challenge({genre,songs,beat}){
 }
 const RULES = `<ol class="rules"><li><b>1</b><span><strong>Guess the song.</strong> Up to 100 points. The less you hear, the more you get.</span></li><li><b>2</b><span><strong>Go niche.</strong> Up to 100 points. Name another song by that artist. The less popular, the more you get.</span></li></ol>
   <p class="small">Music from Deezer. <a href="about.html">About and privacy</a></p>`;
-const rack = () => { const l = load('crate',[]), gems = l.filter(x => x.l===5).length; return l.length ? `<p class="lead"><b>${l.length}</b> ${l.length===1?'song':'songs'} collected${gems ? `, <b>${gems}</b> of them ${gems===1?'a banger':'bangers'}` : ''}.</p><div class="rack">${l.slice(0,60).map(x => { const pic = /^https:\/\//.test(x.c) ? `<img src="${esc(x.c)}" alt="" loading="lazy">` : '', tag = x.id>0 ? 'a' : 'div'; return `<${tag}${x.id>0 ? ` href="https://www.deezer.com/track/${+x.id}" target="_blank" rel="noopener"` : ''} class="rec${x.l===5?' gem':''}">${pic}<b>${esc(x.d)}</b><span>${esc(x.a)}</span></${tag}>`; }).join('')}</div>` : '<p class="lead">Every niche song you name gets collected here.</p>'; };
+const rack = () => { const l = load('crate',[]).map((x,i) => ({...x,i})).sort((a,b) => b.l-a.l || a.i-b.i), counts = LEVELS.map((L,i) => [L.name,l.filter(x => x.l===i).length,i]).reverse().filter(c => c[1]); return l.length ? `<p class="lead"><b>${l.length}</b> ${l.length===1?'song':'songs'} collected</p><p class="tally">${counts.map(c => `<span class="r${c[2]}"><b>${c[1]}</b> ${c[0]}</span>`).join('')}</p><div class="rack">${l.slice(0,60).map(x => { const pic = /^https:\/\//.test(x.c) ? `<img src="${esc(x.c)}" alt="" loading="lazy">` : '', tag = x.id>0 ? 'a' : 'div'; return `<${tag}${x.id>0 ? ` href="https://www.deezer.com/track/${+x.id}" target="_blank" rel="noopener"` : ''} class="rec r${+x.l}"><i>${pic}</i><b>${esc(x.d)}</b><span>${esc(x.a)}</span></${tag}>`; }).join('')}</div>` : '<p class="lead">Every niche song you name gets collected here. The more niche, the rarer the record.</p>'; };
 function stats(){
   leave(); theme(); mark('stats'); const st = load('stats',{}), by = st.g||{}, all = Object.values(by), n = all.reduce((s,x) => s+x.n,0);
-  app.className = 'lobby stats'; app.innerHTML = `<div class="top"><button id="back" class="quiet">All genres</button></div><h1>Your crate</h1>${rack()}
-  <p class="lead">${n ? `<b>${n}</b> daily ${n===1?'set':'sets'} played. Streak: ${streak(st)}. Longest: ${st.max||st.streak||0}.` : 'Finish a daily set and your scores show up below.'}</p>${st.deep ? `<p class="lead">Deepest pick: "${esc(st.deep.d)}" by ${esc(st.deep.a)}, ${st.deep.p ? `their #${st.deep.p} most played song` : 'not even in their most played list'}.</p>` : ''}
-  <ol>${Object.entries(GENRES).map(([k,x]) => `<li><img src="${artwork(k)}" alt=""><div><b>${esc(x.name)}</b><span>${by[k] ? `${by[k].n} played, average ${Math.round(by[k].sum/by[k].n)}` : 'Not played yet'}</span></div><b>${by[k] ? by[k].best : ''}</b></li>`).join('')}</ol><p class="small">Best score on the right. Stats are kept in this browser only.</p>`;
-  $('back').onclick = () => back(); scrollTo(0,0);
+  app.className = 'lobby stats'; app.innerHTML = `<div class="top"><button id="back" class="quiet">All genres</button></div><h1>Your crate</h1>${streakPanel(st,today())}${rack()}
+  <p class="lead">${n ? `<b>${n}</b> daily ${n===1?'set':'sets'} played. Longest streak: ${st.max||st.streak||0}.` : 'Finish a daily set and your scores show up below.'}</p>${st.deep ? `<p class="lead">Deepest pick: "${esc(st.deep.d)}" by ${esc(st.deep.a)}, ${st.deep.p ? `their #${st.deep.p} most played song` : 'not even in their most played list'}.</p>` : ''}
+  <ol>${Object.entries(GENRES).map(([k,x]) => `<li><i class="mini t${tier(k)}"><img src="${artwork(k)}" alt=""></i><div><b>${esc(x.name)}</b><span>${by[k] ? `${by[k].n} played, average ${Math.round(by[k].sum/by[k].n)}` : 'Not played yet'}</span></div><b>${by[k] ? by[k].best : ''}</b></li>`).join('')}</ol><p class="small">Best score on the right. Stats are kept in this browser only.</p><button id="fx" class="second" aria-pressed="${Fx.on}">Sound effects ${Fx.on?'on':'off'}</button>`;
+  $('fx').onclick = () => { const on = Fx.flip(); $('fx').textContent = `Sound effects ${on?'on':'off'}`; $('fx').setAttribute('aria-pressed',on); }; $('back').onclick = () => back(); scrollTo(0,0);
 }
 // Every niche pick goes in your crate once. Newest first.
 function collect(r){ const l = load('crate',[]), k = flat(r.d)+'|'+flat(r.a); if (l.some(x => flat(x.d)+'|'+flat(x.a)===k)) return; l.unshift({d:r.d,a:r.a,c:r.c,l:r.l,id:r.id}); save('crate',l.slice(0,400)); g.fresh = (g.fresh||0)+1; }
 function record(r, L){ // after every pull, and once more when a daily set ends
   const st = load('stats',{}); if (r.l>=0 && (!st.deep || L.pts>st.deep.pts || (L.pts===st.deep.pts && (r.p||999)>(st.deep.p||999)))) st.deep = {d:r.d,a:r.a,p:r.p,pts:L.pts};
-  if (g.day && g.res.length===ROUNDS) { if (st.last!==g.day) { st.streak = st.last===g.day-1 ? st.streak+1 : 1; st.last = g.day; } st.max = Math.max(st.max||0,st.streak); const t = total(g.res), x = (st.g = st.g||{})[g.genre] = st.g[g.genre]||{n:0,sum:0,best:0}; g.top = x.n>0 && t>x.best; x.n++; x.sum += t; x.best = Math.max(x.best,t); }
+  if (g.day && g.res.length===ROUNDS) { g.got = runOn(st,g.day); const t = total(g.res), x = (st.g = st.g||{})[g.genre] = st.g[g.genre]||{n:0,sum:0,best:0}; g.top = x.n>0 && t>x.best; const was = tierOf(x.sum); x.n++; x.sum += t; if (tierOf(x.sum)>was) g.up = tierOf(x.sum); x.best = Math.max(x.best,t); }
   save('stats',st);
 }
+const grade = k => { const n = sum(k), t = tierOf(n), next = TIERS[t+1]; return `<div class="grade"><p><b>${TIERS[t][1]} sleeve</b><span>${next ? `${next[1]} at ${next[0]} points` : 'The best there is'}</span></p><div class="track"><div style="width:${next ? Math.max(2,(n-TIERS[t][0])/(next[0]-TIERS[t][0])*100) : 100}%"></div></div></div>`; };
 function lobby(genre){
   leave(); warm(); theme(genre); mark('lobby',genre); const x = GENRES[genre], d = daily(genre), done = d && d.length>=ROUNDS;
   if (!done) { ahead = make(genre,today()); prepare(ahead,ahead.res.length)?.catch(() => {}); } // so the first clip is ready when they tap Play
   app.className = 'lobby'; app.innerHTML = `<div class="top"><button id="back" class="quiet">All genres</button></div>${hero(genre)}<h1>${esc(x.name)}</h1>${x.note ? `<p class="lead">${esc(x.note)}</p>` : ''}
   <div class="go"><button id="day" class="main">${done ? "See today's result" : d&&d.length ? "Finish today" : "Play today"}</button><button id="free" class="second">Practice</button></div>
-  <p class="until">New songs in <b>${until()}</b></p>${RULES}`;
+  ${grade(genre)}<p class="until">New songs in <b>${until()}</b></p>${RULES}`;
   $('back').onclick = () => back(true); $('free').onclick = () => { unlock(); start(genre,0); };
   $('day').onclick = () => { unlock(); if (done) { g = {genre,day:today(),res:d,seen:true}; results(); } else start(genre,today()); }; scrollTo(0,0);
 }
@@ -145,7 +148,7 @@ function prepare(game, i){
 const nextSpare = game => { const k = game.spare.findIndex(s => !game.songs.some(x => x.artist===s.artist)); return k<0 ? null : game.spare.splice(k,1)[0]; };
 const bar = () => `<div class="top"><button id="back" class="quiet">Exit</button><span>${esc(GENRES[g.genre].name)} ${Math.min(g.res.length+1,ROUNDS)}/${ROUNDS}</span><b>${total(g.res)} pts</b></div>`;
 async function round(){
-  const me = ++run, game = g, i = g.res.length; if (i>=ROUNDS) return results(); clearInterval(ticker); hush();
+  const me = ++run, game = g, i = g.res.length; if (i>=ROUNDS) return results(); clearInterval(ticker); hush(); heat(inRow());
   app.className = 'play'; app.innerHTML = `${bar()}<div class="stage"><button id="hold" class="off" aria-label="Play the music" hidden><i></i></button><div id="sleeve" class="sleeve"><div class="sway"><div class="tilt" id="tilt"><div class="box" id="box"><div class="cover"></div><div class="q"><span>?</span></div><s class="l"></s><s class="r"></s><s class="t"></s><s class="b"></s></div></div></div><div class="deck"><div class="disc"><div class="plate"><i></i></div><div class="sheen"></div></div><div class="arm"></div></div></div></div><div class="desk"><h2 id="ask">Loading the next song…</h2><p id="sub"></p><div id="clips" class="clips" hidden>${CLIPS.map((s,k) => `<i><b>×${MULT[k]}</b><em>${s} sec</em></i>`).join('')}</div><div id="clock" class="clock" hidden><div></div></div>
   <form id="f" autocomplete="off" hidden><input id="ans" type="text" enterkeyhint="go" autocapitalize="words" autocorrect="off" spellcheck="false" maxlength="90" aria-label="Your answer"><button class="main">Go</button></form><p id="msg" role="status"></p><div id="acts" class="acts"></div></div>`;
   disc = null; $('hold').onclick = lift; $('hold').onpointerdown = $('hold').onmousedown = e => e.preventDefault(); // keeps the keyboard up while typing
@@ -158,7 +161,7 @@ function listen(me, {song,list}){
   const was = kept(); let step = was ? Math.min(was.s,CLIPS.length-1) : 0; save('heard',[song.ref,...load('heard',[]).filter(r => r!==song.ref)].slice(0,60)); const zones = [...$('clips').children], worth = () => { $('more').textContent = step<CLIPS.length-1 ? `Hear ${CLIPS[step+1]} seconds` : 'Give up'; zones.forEach((z,k) => { z.className = k<step ? 'gone' : k===step ? 'now' : ''; }); $('fill')?.remove(); zones[step].insertAdjacentHTML('beforeend','<u id="fill"></u>'); };
   $('ask').textContent = "What's this song?"; $('hold').hidden = false; $('clips').hidden = $('f').hidden = false; $('ans').placeholder = 'Song title';
   $('acts').innerHTML = '<button id="play" class="main">Play</button><button id="more" class="second"></button>'; worth();
-  const clip = async () => { if (!await sound(song,CLIPS[step]) && me===run) $('msg').textContent = 'Tap "Play" to start the music.'; };
+  const clip = async () => { Fx.needle(); if (!await sound(song,CLIPS[step]) && me===run) $('msg').textContent = 'Tap "Play" to start the music.'; };
   const more = () => { if (step>=CLIPS.length-1) return named(me,{song,list},CLIPS.length); step++; keep({s:step}); worth(); clip(); };
   $('play').onclick = () => { $('msg').textContent = ''; audio.paused ? clip() : hush(); }; $('more').onclick = () => { $('msg').textContent = ''; more(); };
   $('f').onsubmit = e => { e.preventDefault(); const v = $('ans').value.trim(); if (!v) return;
@@ -175,9 +178,9 @@ addEventListener('pointermove',e => { const t = $('tilt'); if (t) t.style.transf
 function named(me, {song,list}, step){
   const m = MULT[step], pts = BASE*m, sum = total(g.res)+pts; sound(song); keep({s:step,named:1}); cover(song.cover,`${song.title} by ${song.artist}`); app.classList.add('dig');
   $('clips').remove(); $('f').hidden = true; $('msg').textContent = ''; $('ans').blur();
-  $('ask').insertAdjacentHTML('beforebegin',`<div class="win"><b id="won">${m ? BASE : 0}</b><span>points</span>${m>1 ? `<strong id="times">×${m}</strong>` : ''}</div>`); $('ask').textContent = m ? 'You got it' : 'Missed it'; $('sub').textContent = `"${song.title}" by ${song.artist}`;
-  $('acts').innerHTML = '<button id="on" class="main">Go niche</button>'; $('on').onclick = () => { app.querySelector('.win').remove(); reveal(me,{song,list},step); }; $('on').focus({preventScroll:true}); scrollTo(0,0);
-  const top = app.querySelector('.top b'); if (!m) return; const slam = () => { if (me!==run) return; top.textContent = sum+' pts'; const w = $('won'); if (!w) return; w.textContent = pts; w.parentNode.classList.add('pop'); if (m===4) burst(24); }; m>1 ? setTimeout(slam,650) : slam();
+  $('ask').insertAdjacentHTML('beforebegin',`<div class="win"><b id="won">${m ? BASE : 0}</b><span>points</span>${m>1 ? `<strong id="times">×${m}</strong>` : ''}</div>`); $('ask').textContent = m ? 'You got it' : 'Missed it'; $('sub').textContent = `"${song.title}" by ${song.artist}`; const hot = m ? inRow()+1 : 0; if (m) heat(hot); else { heat(0); flash('out'); Fx.miss(); } if (hot>1) $('sub').insertAdjacentHTML('afterend',`<p class="hot">${hot===ROUNDS ? 'All five. The room is on fire.' : `${hot} in a row`}</p>`);
+  $('acts').innerHTML = '<button id="on" class="main">Go niche</button>'; $('on').onclick = () => { app.querySelector('.win').remove(); app.querySelector('.hot')?.remove(); reveal(me,{song,list},step); }; $('on').focus({preventScroll:true}); scrollTo(0,0);
+  const top = app.querySelector('.top b'); if (!m) return; const slam = () => { if (me!==run) return; top.textContent = sum+' pts'; const w = $('won'); if (!w) return; w.textContent = pts; w.parentNode.classList.add('pop'); Fx.slam(m); flash(m===4?'glow':''); if (m===4) burst(24); }; m>1 ? setTimeout(slam,650) : slam();
 }
 function reveal(me, {song,list}, step){
   $('f').hidden = false; $('clock').hidden = false; $('clock').insertAdjacentHTML('beforebegin',meter()); $('ask').innerHTML = `Name another <mark>${esc(song.artist)}</mark> song`; $('sub').textContent = 'The more niche, the more points.';
@@ -196,9 +199,9 @@ function score({song,list}, step, hit){
   if (g.day) { const d = load('day',{}), now = d.n===g.day ? d : {n:g.day}; now[g.genre] = g.res; save('day',now); }
   record(row,L); if (hit) collect(row);
   if (hit) { sound(hit.preview ? hit : song); if (hit.cover) cover(hit.cover,`${hit.title} by ${song.artist}`); }
-  const at = hit ? hit.pos || n+1 : 0, deeper = list.filter(t => t.pos>Math.max(at,n*.5) && t.preview), tip = deeper[Math.floor(deeper.length*.6)], sum = total(g.res);
+  const near = hit && hit.pos && lv<LEVELS.length-1 ? [1,2,3].find(k => hit.pos+k<=n && levelFor(hit.pos+k,n)>lv) : 0, at = hit ? hit.pos || n+1 : 0, deeper = list.filter(t => t.pos>Math.max(at,n*.5) && t.preview), tip = deeper[Math.floor(deeper.length*.6)], sum = total(g.res);
   app.classList.add('dig'); app.querySelector('.desk').innerHTML = `<div class="win"><b id="won">0</b><span>points</span></div><h2 id="lv">${hit ? '&nbsp;' : 'No points this time'}</h2>${meter(hit&&(hit.pos?'#'+hit.pos:'Off the chart'))}
-  <p>${hit ? hit.pos ? `"${esc(hit.title)}" is ${esc(song.artist)}'s #${hit.pos} most played song.` : `"${esc(hit.title)}" isn't even in ${esc(song.artist)}'s top ${n}.` : `You needed another ${esc(song.artist)} song.`}${tip ? ` ${hit ? 'Even more niche' : 'You could have said'}: "${esc(tip.title)}".` : ''}</p><p class="goal">${goal(sum)}</p>
+  <p>${hit ? hit.pos ? `"${esc(hit.title)}" is ${esc(song.artist)}'s #${hit.pos} most played song.${near ? ` So close: ${near} ${near===1?'spot':'spots'} from ${LEVELS[levelFor(hit.pos+near,n)].pts} points.` : ''}` : `"${esc(hit.title)}" isn't even in ${esc(song.artist)}'s top ${n}.` : `You needed another ${esc(song.artist)} song.`}${tip ? ` ${hit ? 'Even more niche' : 'You could have said'}: "${esc(tip.title)}".` : ''}</p><p class="goal">${goal(sum)}</p>
   <div class="acts"><button id="next" class="main">${g.res.length<ROUNDS ? 'Next song' : 'See your score'}</button></div>`;
   $('next').onclick = round; $('next').focus({preventScroll:true}); scrollTo(0,0);
   const top = app.querySelector('.top b'); if (hit) land(me(),hit.pos,n,lv,() => { top.textContent = sum+' pts'; });
@@ -211,10 +214,12 @@ function land(turn, pos, n, lv, done){
   const from = lv ? LEVELS[lv-1].to : 0, to = lv<LEVELS.length-1 ? LEVELS[lv].to : 110, d = Math.min(to,depth(pos,n)), end = (lv+Math.min(.88,Math.max(.12,(d-from)/(to-from))))/LEVELS.length;
   const pin = $('pin'), zones = [...$('bar').querySelectorAll('i')], calm = matchMedia('(prefers-reduced-motion:reduce)').matches, ms = calm ? 0 : 700+lv*260, t0 = performance.now(); let was = -1;
   const step = now => { if (turn!==run || !pin.isConnected) return; const p = ms ? Math.min(1,Math.max(0,now-t0)/ms) : 1, x = end*(1-(1-p)**3), z = Math.min(lv,Math.floor(x*LEVELS.length));
-    pin.style.left = x*100+'%'; pin.style.setProperty('--x',x*100); if (z!==was) { was = z; zones.forEach((el,i) => el.classList.toggle('hit',i===z)); $('won').textContent = LEVELS[z].pts; $('lv').textContent = LEVELS[z].name; }
-    if (p<1) return requestAnimationFrame(step); app.querySelector('.win').classList.add('pop'); pin.classList.add('set'); done(); if (lv===5) { $('lv').textContent = "That's a banger!"; $('lv').classList.add('banger'); } if (lv>=4 && !calm) burst(lv===5?70:22); };
+    pin.style.left = x*100+'%'; pin.style.setProperty('--x',x*100); if (z!==was) { was = z; zones.forEach((el,i) => el.classList.toggle('hit',i===z)); $('won').textContent = LEVELS[z].pts; $('lv').textContent = LEVELS[z].name; Fx.tick(z); }
+    if (p<1) return requestAnimationFrame(step); app.querySelector('.win').classList.add('pop'); pin.classList.add('set'); done(); Fx.land(lv); if (lv===5) { $('lv').textContent = "That's a banger!"; $('lv').classList.add('banger'); flash('glow'); if (!calm) boom('100'); } if (lv>=4 && !calm) burst(lv===5?70:22); };
   step(t0); requestAnimationFrame(step);
 }
+// The big one: 100 fills the whole room for a moment
+function boom(text){ const s = document.createElement('div'); s.className = 'boom'; s.setAttribute('aria-hidden','true'); s.innerHTML = `<b>${text}</b>`; document.body.append(s); setTimeout(() => s.remove(),1500); }
 function burst(count){
   const box = $('won').getBoundingClientRect(), colors = Object.values(GENRES).map(x => x.color);
   for (let i=0;i<count;i++) { const s = document.createElement('i'); s.className = 'bit'; s.style.cssText = `left:${box.left+box.width/2}px;top:${box.top+box.height/2}px;background:${i%3 ? colors[i%6] : '#fff8ec'}`; document.body.append(s);
@@ -226,7 +231,7 @@ const rankOf = t => RANKS.findLastIndex ? RANKS.findLastIndex(r => t>=r[0]) : RA
 function goal(t){ const left = ROUNDS-g.res.length, next = RANKS[rankOf(t)+1]; if (g.beat!=null && t<=g.beat && left) return `${g.beat-t+1} more to beat your friend.`; return next && left ? `<b>${next[0]-t} more</b> to reach ${next[1]}.` : `You're a <b>${RANKS[rankOf(t)][1]}</b>.`; }
 
 // ---- Results
-const ladder = t => { const k = rankOf(t), next = RANKS[k+1]; return `<div class="ladder"><svg viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="82" pathLength="100"/><circle class="arc" cx="100" cy="100" r="82" pathLength="100" style="--v:${t/FULL*100}"/>${RANKS.slice(1).map(r => { const a = r[0]/FULL*6.2832, x = Math.cos(a), y = Math.sin(a); return `<path d="M${100+x*76} ${100+y*76}L${100+x*88} ${100+y*88}"/>`; }).join('')}</svg><div><h1 id="won" aria-label="${t} points">${t}</h1><p>of ${FULL}</p></div></div>${g.top ? '<h2 class="banger">New best!</h2>' : ''}<h2>${RANKS[k][1]}</h2><p class="small">${next ? `${next[0]-t} more points for ${next[1]}.` : 'The highest rank there is.'}</p>`; };
+const ladder = t => { const k = rankOf(t), next = RANKS[k+1]; return `<div class="ladder"><svg viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="82" pathLength="100"/><circle class="arc" cx="100" cy="100" r="82" pathLength="100" style="--v:${t/FULL*100}"/>${RANKS.slice(1).map(r => { const a = r[0]/FULL*6.2832, x = Math.cos(a), y = Math.sin(a); return `<path d="M${100+x*76} ${100+y*76}L${100+x*88} ${100+y*88}"/>`; }).join('')}</svg><div><h1 id="won" aria-label="${t} points">${t}</h1><p>of ${FULL}</p></div></div>${g.top ? '<h2 class="banger">New best!</h2>' : ''}${g.up ? `<div class="up"><i class="mini t${g.up}"><img src="${artwork(g.genre)}" alt=""></i><p><b>${TIERS[g.up][1]} sleeve</b><br>You upgraded ${esc(GENRES[g.genre].name)}.</p></div>` : ''}<h2>${RANKS[k][1]}</h2><p class="small">${next ? `${next[0]-t} more points for ${next[1]}.` : 'The highest rank there is.'}</p>`; };
 const share = () => `Banger: ${GENRES[g.genre].name} ${g.day ? '#'+g.day : g.beat!=null ? 'challenge' : 'practice'}\n🎧 ${g.res.map(r => ['4️⃣','3️⃣','2️⃣','1️⃣','❌'][r.s]).join('')}\n💿 ${g.res.map(r => r.l<0 ? '❌' : LEVELS[r.l].e).join('')}\n${total(g.res)} of ${FULL}, ${RANKS[rankOf(total(g.res))][1]}${location.protocol==='https:' ? '\n'+location.origin+location.pathname : ''}`;
 const until = () => { const n = new Date(), s = Math.max(0,new Date(n.getFullYear(),n.getMonth(),n.getDate()+1)-n)/6e4, h = Math.floor(s/60), min = Math.floor(s%60); return h ? `${h} hr ${min} min` : min ? `${min} min` : "under a minute"; };
 // What to play next: today's sets that aren't finished yet
@@ -235,14 +240,19 @@ const upNext = (genre,fresh) => { const k = Object.keys(GENRES), i = k.indexOf(g
 const pickNext = () => app.querySelectorAll('.next .band').forEach(b => b.onclick = () => { unlock(); start(b.dataset.g,today()); });
 function count(el, to){ if (matchMedia('(prefers-reduced-motion:reduce)').matches) return; const me = run, t0 = performance.now(), f = now => { if (me!==run) return; const p = Math.min(1,Math.max(0,now-t0)/1000); el.textContent = Math.round(to*(1-(1-p)**3)); if (p<1) requestAnimationFrame(f); }; el.textContent = 0; requestAnimationFrame(f); }
 function results(){
-  mark('play',g.genre); run++; hush(); clearInterval(ticker); const t = total(g.res), best = [...g.res].filter(r => r.l>=0).sort((a,b) => b.l-a.l || b.p-a.p)[0], genre = g.genre, can = g.res.every(r => r.ref);
+  mark('play',g.genre); vinyl(load('stats',{})); heat(inRow()); run++; hush(); clearInterval(ticker); const t = total(g.res), best = [...g.res].filter(r => r.l>=0).sort((a,b) => b.l-a.l || b.p-a.p)[0], genre = g.genre, can = g.res.every(r => r.ref);
   app.className = 'results'; app.innerHTML = `<div class="top"><button id="back" class="quiet">All genres</button><span>${esc(GENRES[genre].name)} ${g.day ? '#'+g.day : g.beat!=null ? 'challenge' : 'practice'}</span></div>${ladder(t)}<p class="lead">${g.beat==null ? '' : t>g.beat ? `You win. Your friend scored ${g.beat}.` : t===g.beat ? `A tie, ${t} each.` : `Your friend wins with ${g.beat}.`}${best ? ` Deepest pick: "${esc(best.d)}" by ${esc(best.a)}.` : ''}${g.fresh ? ` ${g.fresh} new in your crate.` : ''}</p>
-  <div class="go">${can ? '<button id="duel" class="main">Challenge a friend</button>' : ''}<button id="copy" class="${can?'second':'main'}">Copy result</button><button id="free" class="second">Practice ${esc(GENRES[genre].name)}</button></div>${g.day ? upNext(genre,g.day<today()) : ''}
+  <div class="go">${can ? '<button id="duel" class="main">Challenge a friend</button>' : ''}<button id="pic" class="${can?'second':'main'}">Share picture</button><button id="copy" class="second">Copy result</button><button id="free" class="second">Practice ${esc(GENRES[genre].name)}</button></div>${g.day ? streakPanel(load('stats',{}),today(),g.got)+upNext(genre,g.day<today()) : ''}
   <ol>${g.res.map(r => `<li>${/^https:\/\//.test(r.c)?`<img src="${esc(r.c)}" alt="" loading="lazy">`:''}<div><b>${r.d ? r.id>0 ? `<a href="https://www.deezer.com/track/${+r.id}" target="_blank" rel="noopener">${esc(r.d)}</a>` : esc(r.d) : 'No answer'}</b><span>${esc(r.a)}. ${r.s<CLIPS.length ? 'Named' : 'Missed'} "${esc(r.h)}"<br>Guess ${guessPts(r)}, niche ${nichePts(r)}</span></div><b>${guessPts(r)+nichePts(r)}</b></li>`).join('')}</ol>`;
   count($('won'),t); if (!g.seen) { g.seen = true; if (g.top || rankOf(t)===RANKS.length-1) burst(60); }
   pickNext(); $('back').onclick = () => back(true); $('free').onclick = () => { unlock(); start(genre,0); };
   if (can) $('duel').onclick = async () => { const text = `I scored ${t} in ${GENRES[genre].name} on Banger. Same five songs, your turn.`; if (navigator.share) { try { await navigator.share({text,url:link()}); return; } catch(e) { if (e.name==='AbortError') return; } } copy($('duel'),text+'\n'+link(),'Link copied'); };
   $('copy').onclick = () => copy($('copy'),share(),'Copied'); scrollTo(0,0);
+  // Drawn ahead of time, because phones only open the share sheet straight from a tap
+  const me = run, words = share(); let file = null; poster({art:artwork(genre),name:GENRES[genre].name,color:GENRES[genre].color,tag:g.day ? 'Daily set #'+g.day : g.beat!=null ? 'Challenge' : 'Practice',score:t,full:FULL,rank:RANKS[rankOf(t)][1],rounds:g.res.map(r => ({pts:guessPts(r)+nichePts(r),by:r.s<CLIPS.length ? `${CLIPS[r.s]} sec` : 'missed'}))}).then(b => { if (b) file = new File([b],'banger.png',{type:'image/png'}); }).catch(() => {});
+  $('pic').onclick = async () => { if (me!==run) return; if (!file) { $('pic').textContent = 'Try again in a second'; return; }
+    if (navigator.canShare && navigator.canShare({files:[file]})) { try { await navigator.share({files:[file],text:words}); return; } catch(e) { if (e.name==='AbortError') return; } }
+    const a = document.createElement('a'), u = URL.createObjectURL(file); a.href = u; a.download = 'banger.png'; a.click(); setTimeout(() => URL.revokeObjectURL(u),9000); $('pic').textContent = 'Picture saved'; };
 }
 async function copy(btn, s, done){ try { await navigator.clipboard.writeText(s); btn.textContent = done; } catch(e) { const a = document.createElement('textarea'); a.value = s; document.body.append(a); a.select(); const ok = document.execCommand('copy'); a.remove(); btn.textContent = ok ? done : "Couldn't copy"; } }
 { const st = load('stats',{}); if (st.v!==2) { delete st.g; st.v = 2; save('stats',st); } }
