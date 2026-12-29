@@ -90,6 +90,7 @@ function home(){
   // Records turn to face the front as they reach the middle. Newer browsers tie that to the scroll itself, so it never trails the finger
   let tied = false; try { if (window.ScrollTimeline) { all.forEach((b,i) => { const at = [...new Set([0,i-1,i,i+1,last])].filter(x => x>=0 && x<=last).sort((a,b) => a-b); b.firstElementChild.animate(at.map(x => ({offset:x/last,transform:pose(i-x)})),{timeline:new ScrollTimeline({source:flow,axis:'x'}),fill:'both'}); }); tied = true; } } catch(e) {}
   const paintRoom = (r,i) => { const c = GENRES[keys[i]].color; if (r.dataset.c!==c) { r.dataset.c = c; r.style.setProperty('--c',c); } };
+  let glide = 0; const settle = () => { cancelAnimationFrame(glide); flow.style.scrollSnapType = ''; };
   let timer, mid = -1; const rest = () => { if (!flow.isConnected) return; flow.classList.remove('moving'); theme(front); save('front',front); mid = keys.indexOf(front); all.forEach((b,i) => b.classList.toggle('mid',i===mid)); };
   const lay = () => {
     queued = 0; if (!flow.isConnected) return; const x = Math.max(0,Math.min(last,flow.scrollLeft/all[0].offsetWidth)), near = Math.round(x), low = Math.min(last-1,Math.floor(x)), odd = low%2 ? low : low+1;
@@ -99,8 +100,22 @@ function home(){
     all.forEach((b,i) => { b.style.zIndex = 50-Math.abs(i-near); }); [now,dots].forEach(e => e.style.setProperty('--c',GENRES[k].color)); $('name').textContent = GENRES[k].name; const {d,note} = info[near]; $('note').textContent = note; $('go').textContent = d ? d.length>=ROUNDS ? 'See your score' : 'Finish today' : 'Play';
     minis.forEach(m => m.setAttribute('aria-pressed',m.dataset.to===k));
   };
-  const face = (k,smooth) => flow.scrollTo({left:keys.indexOf(k)*all[0].offsetWidth,behavior:smooth&&!calm()?'smooth':'instant'}), open = k => { const b = all[keys.indexOf(k)].firstElementChild.getBoundingClientRect(); front = k; save('front',k); lobby(k); arrive(b); };
+  const face = (k,smooth) => { settle(); flow.scrollTo({left:keys.indexOf(k)*all[0].offsetWidth,behavior:smooth&&!calm()?'smooth':'instant'}); }, open = k => { const b = all[keys.indexOf(k)].firstElementChild.getBoundingClientRect(); front = k; save('front',k); lobby(k); arrive(b); };
   flow.onscroll = () => { flow.classList.add('moving'); clearTimeout(timer); timer = setTimeout(rest,120); queued = queued || requestAnimationFrame(lay); }; all.forEach(b => { b.onclick = () => open(b.dataset.g); b.onfocus = () => { if (b.matches(':focus-visible')) setTimeout(() => flow.isConnected && face(b.dataset.g),30); }; }); minis.forEach(m => m.onclick = () => face(m.dataset.to,true)); $('go').onclick = () => open(front);
+  // On a computer, hold and drag to flick through the records. Phones already do this themselves.
+  flow.onpointerdown = e => {
+    if (e.pointerType!=='mouse' || e.button) return; settle(); const x0 = e.clientX, from = flow.scrollLeft, w = all[0].offsetWidth; let on = false, trail = [[e.timeStamp,x0]]; const ac = new AbortController(), {signal} = ac;
+    const up = e => {
+      ac.abort(); flow.classList.remove('held'); if (!on) return;
+      const eat = c => { c.preventDefault(); c.stopPropagation(); }; addEventListener('click',eat,true); setTimeout(() => removeEventListener('click',eat,true),60); // letting go isn't a click on the record underneath
+      const [t,x] = trail.find(p => e.timeStamp-p[0]<90) || [e.timeStamp,e.clientX], speed = e.type==='pointerup' ? (x-e.clientX)/Math.max(16,e.timeStamp-t) : 0, a = flow.scrollLeft, begun = Math.round(from/w);
+      let to = Math.round((a+speed*220)/w); if (to===begun && Math.abs(speed)>.35) to += Math.sign(speed); to = Math.max(0,Math.min(last,to))*w; // a quick flick always moves on at least one
+      if (calm()) { flow.scrollLeft = to; return settle(); } const t0 = performance.now(), ms = Math.min(620,260+Math.abs(to-a)*.45);
+      const step = n => { const p = Math.min(1,Math.max(0,n-t0)/ms); flow.scrollLeft = a+(to-a)*(1-(1-p)**3); if (p<1 && flow.isConnected) glide = requestAnimationFrame(step); else settle(); }; glide = requestAnimationFrame(step);
+    };
+    addEventListener('pointermove',e => { if (!(e.buttons&1)) return up(e); const d = x0-e.clientX; if (!on && Math.abs(d)<6) return; if (!on) { on = true; flow.classList.add('held'); flow.style.scrollSnapType = 'none'; } trail = [...trail.filter(p => e.timeStamp-p[0]<90),[e.timeStamp,e.clientX]]; flow.scrollLeft = from+d; },{signal});
+    addEventListener('pointerup',up,{signal}); addEventListener('pointercancel',up,{signal});
+  };
   onresize = () => { if (flow.isConnected) { face(front); lay(); } }; face(front); lay(); rest(); scrollTo(0,0);
 }
 // The record picked at home travels to its place on the genre page
