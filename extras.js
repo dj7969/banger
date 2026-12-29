@@ -35,8 +35,8 @@ function runOn(st, day){ // returns what happened, for the results page
 }
 const vinyl = st => { document.documentElement.dataset.vinyl = PRIZES.filter(p => (st.max||0)>=p[0]).length; };
 function streakPanel(st, now, got = {}){
-  const n = streak(st,now), on = n ? (n-1)%7+1 : 0, next = PRIZES.find(p => p[0]>Math.max(n,st.max||0)), free = st.free||0;
-  return `<section class="streak"><b class="num">${n}</b><div><strong>day streak</strong><span class="pips" role="img" aria-label="${on} of 7 days towards a free missed day">${Array.from({length:7},(_,i) => `<i class="${i<on?'on':''}"></i>`).join('')}</span><p class="small">${[got.prize && `You unlocked ${got.prize}.`, got.saved && 'A free day saved your streak.', got.free && 'You earned a free missed day.', !got.free && free && `${free} free missed ${free===1?'day':'days'} ready.`, !got.prize && next && `${next[1][0].toUpperCase()+next[1].slice(1)} at ${next[0]} days.`].filter(Boolean).slice(0,3).join(' ')}</p></div></section>`;
+  const n = streak(st,now), next = PRIZES.find(p => p[0]>Math.max(n,st.max||0)), free = st.free||0;
+  return `<section class="streak"><b class="num">${n}</b><div><strong>day streak</strong><p class="small">${[got.prize && `You unlocked ${got.prize}.`, got.saved && 'A free day saved your streak.', got.free && 'You earned a free missed day.', !got.free && free && `${free} free missed ${free===1?'day':'days'} ready.`, !got.prize && next && `${next[1][0].toUpperCase()+next[1].slice(1)} at ${next[0]} days.`].filter(Boolean).slice(0,2).join(' ')}</p></div></section>`;
 }
 
 // ---- The share picture: a gig poster of the score. It never shows a song or an artist, so it can't spoil today's set.
