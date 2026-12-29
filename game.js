@@ -20,7 +20,10 @@ function apart(l){
 }
 function pickSet(genre, day, fixed){
   if (fixed) return {songs:fixed, spare:shuffled(GENRES[genre].songs)};
-  const all = day && day<3 ? OLD[genre] : GENRES[genre].songs, per = Math.floor(all.length/ROUNDS); if (!day) { const heard = load('heard',[]), now = pickSet(genre,today()).songs, w = s => now.includes(s) ? 2 : heard.includes(s.ref) ? 1 : 0, l = apart(shuffled(all).sort((a,b) => w(a)-w(b))); return {songs:l.slice(0,ROUNDS), spare:l.slice(ROUNDS)}; }
+  const all = day && day<3 ? OLD[genre] : GENRES[genre].songs, per = Math.floor(all.length/ROUNDS); if (!day) { const heard = load('heard',[]), now = pickSet(genre,today()).songs, w = s => now.includes(s) ? 2 : heard.includes(s.ref) ? 1 : 0, l = apart(shuffled(all).sort((a,b) => w(a)-w(b)));
+    // A song missed earlier comes back third, once a few others have gone by
+    const lost = load('lost',[]).filter(r => !heard.slice(0,8).includes(r) && !now.some(s => s.ref===r)), ref = lost.find(r => l.some(s => s.ref===r)), old = ref && l.find(s => s.ref===ref); if (!old) return {songs:l.slice(0,ROUNDS), spare:l.slice(ROUNDS)};
+    const rest = l.filter(s => s!==old), four = rest.slice(0,ROUNDS).filter(s => s.artist!==old.artist).slice(0,ROUNDS-1); return {songs:[...four.slice(0,2),old,...four.slice(2)], spare:rest.filter(s => !four.includes(s)), again:ref}; }
   const d = Math.max(0,day-1), l = apart(shuffled(all, Math.floor(d/per)*7919+[...genre].reduce((n,c) => n*31+c.charCodeAt(0),MIX))), at = d%per*ROUNDS;
   return {songs:l.slice(at,at+ROUNDS), spare:[...l.slice(at+ROUNDS),...l.slice(0,at)]};
 }
@@ -134,7 +137,7 @@ function lobby(genre){
 
 // ---- A set
 let ahead = null;
-const make = (genre,day,duel) => { const {songs,spare} = pickSet(genre,day,duel&&duel.songs); return {genre, day, beat:duel&&duel.beat, songs, spare, res:day ? [...(daily(genre)||[])] : [], ready:[]}; };
+const make = (genre,day,duel) => { const {songs,spare,again} = pickSet(genre,day,duel&&duel.songs); return {again, genre, day, beat:duel&&duel.beat, songs, spare, res:day ? [...(daily(genre)||[])] : [], ready:[]}; };
 // Where a daily song was left, so leaving and coming back can't win back a multiplier
 const keep = x => { if (!g.day) return; const o = load('mid',{}), now = o.n===g.day ? o : {n:g.day}; now[g.genre] = {i:g.res.length,...x}; save('mid',now); };
 const kept = () => { const o = g.day ? load('mid',{}) : {}, x = o.n===g.day && o[g.genre]; return x && x.i===g.res.length && MULT[x.s]!=null ? x : null; };
@@ -169,7 +172,7 @@ async function round(){
 function shake(msg){ $('msg').textContent = msg; $('ans').value = ''; $('ans').focus({preventScroll:true}); $('f').classList.remove('shake'); void $('f').offsetWidth; $('f').classList.add('shake'); }
 function listen(me, {song,list}){
   const was = kept(); let step = was ? Math.min(was.s,CLIPS.length-1) : 0; save('heard',[song.ref,...load('heard',[]).filter(r => r!==song.ref)].slice(0,60)); const zones = [...$('clips').children], worth = () => { $('more').textContent = step<CLIPS.length-1 ? `Hear ${CLIPS[step+1]} seconds` : 'Give up'; zones.forEach((z,k) => { z.className = k<step ? 'gone' : k===step ? 'now' : ''; }); if (step===CLIPS.length-1) $('sub').textContent = `Hint: it's by ${song.artist}`; $('fill')?.remove(); zones[step].insertAdjacentHTML('beforeend','<u id="fill"></u>'); };
-  $('ask').textContent = "What's this song?"; $('hold').hidden = false; $('clips').hidden = $('f').hidden = false; $('ans').placeholder = 'Song title';
+  $('ask').textContent = "What's this song?"; if (g.again===song.ref) $('sub').textContent = 'Rematch. You missed this one before.'; $('hold').hidden = false; $('clips').hidden = $('f').hidden = false; $('ans').placeholder = 'Song title';
   $('acts').innerHTML = '<button id="play" class="main">Play</button><button id="more" class="second"></button>'; worth();
   const clip = async () => { Fx.needle(); if (!await sound(song,CLIPS[step]) && me===run) $('msg').textContent = 'Tap "Play" to start the music.'; };
   const more = () => { if (step>=CLIPS.length-1) return named(me,{song,list},CLIPS.length); step++; keep({s:step}); worth(); clip(); };
@@ -187,8 +190,9 @@ const cover = (url,alt) => { const s = $('sleeve'), c = s.querySelector('.cover'
 addEventListener('pointermove',e => { const t = $('tilt'); if (t) t.style.transform = `rotateY(${(e.clientX/innerWidth-.5)*34}deg) rotateX(${(.5-e.clientY/innerHeight)*20}deg)`; },{passive:true});
 function named(me, {song,list}, step){
   const at = g.res.length, m = MULT[step], pts = BASE*m, sum = total(g.res)+pts; sound(song); keep({s:step,named:1}); cover(song.cover,`${song.title} by ${song.artist}`); app.classList.add('dig');
+  save('lost',[...(m ? [] : [song.ref]),...load('lost',[]).filter(r => r!==song.ref)].slice(0,80));
   $('clips').remove(); $('f').hidden = true; $('msg').textContent = ''; $('ans').blur();
-  $('ask').insertAdjacentHTML('beforebegin',`<div class="win"><b id="won">${m ? BASE : 0}</b><span>points</span>${m>1 ? `<strong id="times">×${m}</strong>` : ''}</div>`); $('ask').textContent = m ? 'You got it' : 'Missed it'; $('sub').textContent = `"${song.title}" by ${song.artist}`; const hot = m ? inRow()+1 : 0; if (m) heat(hot); else { heat(0); flash('out'); Fx.miss(); } if (hot>1) $('sub').insertAdjacentHTML('afterend',`<p class="hot">${hot===ROUNDS ? 'All five' : `${hot} in a row`}</p>`);
+  $('ask').insertAdjacentHTML('beforebegin',`<div class="win"><b id="won">${m ? BASE : 0}</b><span>points</span>${m>1 ? `<strong id="times">×${m}</strong>` : ''}</div>`); $('ask').textContent = m ? g.again===song.ref ? 'Got it this time' : 'You got it' : 'Missed it'; $('sub').textContent = `"${song.title}" by ${song.artist}`; const hot = m ? inRow()+1 : 0; if (m) heat(hot); else { heat(0); flash('out'); Fx.miss(); } if (hot>1) $('sub').insertAdjacentHTML('afterend',`<p class="hot">${hot===ROUNDS ? 'All five' : `${hot} in a row`}</p>`);
   $('acts').innerHTML = '<button id="on" class="main">Go niche</button>'; $('on').onclick = () => { app.querySelector('.win').remove(); app.querySelector('.hot')?.remove(); reveal(me,{song,list},step); }; $('on').focus({preventScroll:true}); scrollTo(0,0);
   const top = app.querySelector('.top b'); if (!m) return; const w = $('won'), slam = () => { if (me!==run) return; if (g.res.length===at) top.textContent = sum+' pts'; if (!w.isConnected) return; w.textContent = pts; w.parentNode.classList.add('pop'); Fx.slam(m); flash(m===4?'glow':''); if (m===4) burst(24); }; m>1 ? setTimeout(slam,650) : slam();
 }
@@ -260,9 +264,9 @@ function results(){
   if ($('reply')) $('reply').onclick = async () => { const n = GENRES[genre].name, url = location.origin+location.pathname, text = t>g.beat ? `I beat your ${g.beat} in ${n} on Banger with ${t}. Send me another one.` : t===g.beat ? `We tied on ${t} in ${n} on Banger. Send me another one.` : `You got me in ${n} on Banger, ${g.beat} to ${t}. Rematch?`; if (navigator.share) { try { await navigator.share({text,url}); return; } catch(e) { if (e.name==='AbortError') return; } } copy($('reply'),text+'\n'+url,'Copied'); };
   scrollTo(0,0);
   // Drawn ahead of time, because phones only open the share sheet straight from a tap
-  const me = run, words = share(); let file = null; poster({art:artwork(genre),name:GENRES[genre].name,color:GENRES[genre].color,tag:g.day ? 'Daily set #'+g.day : g.beat!=null ? 'Challenge' : 'Practice',score:t,full:FULL,rank:RANKS[rankOf(t)][1],rounds:g.res.map(r => ({pts:guessPts(r)+nichePts(r),by:r.s<CLIPS.length ? `${CLIPS[r.s]} sec` : 'missed'}))}).then(b => { if (b) file = new File([b],'banger.png',{type:'image/png'}); }).catch(() => {});
-  $('pic').onclick = async () => { if (me!==run) return; if (!file) { $('pic').textContent = 'Try again in a second'; return; }
-    if (navigator.canShare && navigator.canShare({files:[file]})) { try { await navigator.share({files:[file],text:words}); return; } catch(e) { if (e.name==='AbortError') return; } }
+  const me = run, words = share(); const drawn = poster({art:artwork(genre),name:GENRES[genre].name,color:GENRES[genre].color,tag:g.day ? 'Daily set #'+g.day : g.beat!=null ? 'Challenge' : 'Practice',score:t,full:FULL,rank:RANKS[rankOf(t)][1],rounds:g.res.map(r => ({pts:guessPts(r)+nichePts(r),by:r.s<CLIPS.length ? `${CLIPS[r.s]} sec` : 'missed'}))}).then(b => b && new File([b],'banger.png',{type:'image/png'})).catch(() => null);
+  $('pic').onclick = async () => { const file = await drawn; if (me!==run) return; if (!file) { $('pic').textContent = 'Picture not available'; return; }
+    if (navigator.canShare && navigator.canShare({files:[file]})) { try { await navigator.share({files:[file],text:words}); return; } catch(e) { if (e.name==='NotAllowedError') $('pic').textContent = 'Picture ready, tap again'; if (e.name==='NotAllowedError' || e.name==='AbortError') return; } }
     const a = document.createElement('a'), u = URL.createObjectURL(file); a.href = u; a.download = 'banger.png'; a.click(); setTimeout(() => URL.revokeObjectURL(u),9000); $('pic').textContent = 'Picture saved'; };
 }
 async function copy(btn, s, done){ try { await navigator.clipboard.writeText(s); btn.textContent = done; } catch(e) { const a = document.createElement('textarea'); a.value = s; document.body.append(a); a.select(); const ok = document.execCommand('copy'); a.remove(); btn.textContent = ok ? done : "Couldn't copy"; } }
