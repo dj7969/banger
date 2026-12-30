@@ -19,13 +19,15 @@ function apart(l, lone){
   for (let i=0;i<l.length;i++) if (!fits(i,l[i],l[i])) for (let k=1;k<l.length;k++) { const j = (i+k)%l.length; if (Math.floor(i/ROUNDS)!==Math.floor(j/ROUNDS) && fits(i,l[j],l[i]) && fits(j,l[i],l[j])) { [l[i],l[j]] = [l[j],l[i]]; break; } }
   return l;
 }
+// One-hit wonders are a treat, not the game: only enough stay in the pile for about one set in five
+function rare(songs, seed){ const hits = songs.filter(s => WONDERS.has(s.artist)), keep = Math.floor((songs.length-hits.length)/ROUNDS*.2), out = new Set(shuffled(hits,seed).slice(keep)); return songs.filter(s => !out.has(s)); }
 function pickSet(genre, day, fixed){
   if (fixed) return {songs:fixed, spare:shuffled(GENRES[genre].songs)};
-  const all = day && day<3 ? OLD[genre] : GENRES[genre].songs, per = Math.floor(all.length/ROUNDS); if (!day) { const heard = load('heard',[]), now = pickSet(genre,today()).songs, w = s => now.includes(s) ? 2 : heard.includes(s.ref) ? 1 : 0, l = apart(shuffled(all).sort((a,b) => w(a)-w(b)),true);
+  const all = day && day<3 ? OLD[genre] : GENRES[genre].songs, thin = seed => day && day<3 ? all : rare(all,seed), per = Math.floor(thin(0).length/ROUNDS); if (!day) { const heard = load('heard',[]), now = pickSet(genre,today()).songs, w = s => now.includes(s) ? 2 : heard.includes(s.ref) ? 1 : 0, l = apart(shuffled(thin()).sort((a,b) => w(a)-w(b)),true);
     // A song missed earlier comes back third, once a few others have gone by
-    const lost = load('lost',[]).filter(r => !heard.slice(0,8).includes(r) && !now.some(s => s.ref===r)), ref = lost.find(r => l.some(s => s.ref===r)), old = ref && l.find(s => s.ref===ref); if (!old) return {songs:l.slice(0,ROUNDS), spare:l.slice(ROUNDS)};
+    const lost = load('lost',[]).filter(r => !heard.slice(0,8).includes(r) && !now.some(s => s.ref===r)), ref = lost.find(r => all.some(s => s.ref===r)), old = ref && all.find(s => s.ref===ref); if (!old) return {songs:l.slice(0,ROUNDS), spare:l.slice(ROUNDS)};
     const rest = l.filter(s => s!==old), four = rest.slice(0,ROUNDS*2).filter(s => s.artist!==old.artist && !(WONDERS.has(old.artist) && WONDERS.has(s.artist))).slice(0,ROUNDS-1); return {songs:[...four.slice(0,2),old,...four.slice(2)], spare:rest.filter(s => !four.includes(s)), again:ref}; }
-  const d = Math.max(0,day-1), l = apart(shuffled(all, Math.floor(d/per)*7919+[...genre].reduce((n,c) => n*31+c.charCodeAt(0),MIX)),day>=3), at = d%per*ROUNDS;
+  const d = Math.max(0,day-1), seed = Math.floor(d/per)*7919+[...genre].reduce((n,c) => n*31+c.charCodeAt(0),MIX), l = apart(shuffled(thin(seed),seed),day>=3), at = d%per*ROUNDS;
   return {songs:l.slice(at,at+ROUNDS), spare:[...l.slice(at+ROUNDS),...l.slice(0,at)]};
 }
 
@@ -240,7 +242,7 @@ function named(me, {song,list}, step){
   const top = app.querySelector('.top b'); if (!m) return; const w = $('won'), slam = () => { if (me!==run) return; if (g.res.length===at) top.textContent = sum+' pts'; if (!w.isConnected) return; w.textContent = pts; w.parentNode.classList.add('pop'); Fx.slam(m); flash(m===4?'glow':''); if (m===4) burst(24); }; m>1 ? setTimeout(slam,650) : slam();
 }
 function reveal(me, {song,list}, step){
-  $('f').hidden = false; $('clock').hidden = false; const picks = song.picks; $('clock').insertAdjacentHTML('beforebegin',song.wonder ? '' : meter()); $('ask').innerHTML = `Name another <mark>${esc(song.artist)}</mark> song`; $('sub').textContent = song.wonder ? 'One-hit wonder, so any other song gets 100.' : 'The more niche, the more points.';
+  $('f').hidden = false; $('clock').hidden = false; const picks = song.picks; $('clock').insertAdjacentHTML('beforebegin',song.wonder ? '' : meter()); $('ask').innerHTML = `Name another <mark>${esc(song.artist)}</mark> song`; $('sub').textContent = song.wonder ? 'One-hit wonder. Type any other song of theirs for 100 points.' : 'The more niche, the more points.';
   $('msg').textContent = ''; $('ans').value = ''; $('ans').placeholder = 'Song title'; $('ans').focus({preventScroll:true});
   $('acts').innerHTML = `<button id="pass" class="second">Pass</button>${picks ? '<button id="help" class="second">Show 4 options</button>' : ''}`; let left = DIG*1000, at = Date.now(), busy = false, over = false, bell = false; const hand = $('clock').firstElementChild;
   const end = hit => { if (over || me!==run) return; over = true; Mic.stop(); clearInterval(ticker); score({song,list},step,hit); };
@@ -252,7 +254,7 @@ function reveal(me, {song,list}, step){
   $('pass').onclick = () => end(null);
   // A one-hit wonder is hard to answer cold, so help is there for whoever wants it
   if (picks) $('help').onclick = () => {
-    Mic.stop(); $('help').remove(); $('ans').blur(); $('msg').textContent = ''; $('sub').textContent = 'One is real, three are fakes. 60 points.'; $('clock').insertAdjacentHTML('beforebegin',`<div id="picks" class="picks">${picks.map(x => `<button class="second">${esc(x.title)}</button>`).join('')}</div>`);
+    Mic.stop(); $('help').remove(); $('ans').blur(); $('msg').textContent = ''; $('sub').textContent = 'One of these is real, for 60 points. Or type a niche one for 100.'; $('ans').placeholder = 'Or type one'; $('clock').insertAdjacentHTML('beforebegin',`<div id="picks" class="picks">${picks.map(x => `<button class="second">${esc(x.title)}</button>`).join('')}</div>`);
     [...$('picks').children].forEach((b,i) => b.onclick = () => { if (!busy) end(picks[i].real ? {...picks[i].real,lv:3} : null); });
   };
   $('f').onsubmit = async e => { e.preventDefault(); const v = $('ans').value.trim(); if (!v || busy || over) return; Mic.stop(); if (!bell && spell(v)) return; busy = true; $('msg').textContent = 'Checking…'; let r;
