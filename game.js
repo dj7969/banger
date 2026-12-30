@@ -1,7 +1,7 @@
 {
 const $ = id => document.getElementById(id), app = $('app'), esc = s => String(s).replace(/[&<>"]/g,c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const load = (k,d) => { try { return JSON.parse(localStorage.getItem('bg.'+k)) || d; } catch(e) { return d; } }, save = (k,v) => { try { localStorage.setItem('bg.'+k,JSON.stringify(v)); } catch(e) {} };
-const CLIPS = [2,5,10,20], MULT = [4,3,2,1,0], BASE = 25, ROUNDS = 5, DIG = 30;
+const CLIPS = [2,5,10,20], MULT = [4,3,2,1,0], BASE = 25, ROUNDS = 5, DIG = 30, NAME = 60;
 const MIX = 1281; // changing this deals every genre a new order
 const EPOCH = Date.UTC(2026,11,28), today = () => { const d = new Date(); return Math.round((Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())-EPOCH)/864e5)+1; };
 
@@ -60,12 +60,12 @@ async function lift(){
 
 // ---- Home
 let g = null, run = 0, ticker;
-const leave = () => { run++; Mic.stop(); g = null; hush(); clearInterval(ticker); heat(0); vinyl(load('stats',{})); };
+const leave = () => { Party.quit(); halt(); }, halt = () => { run++; Mic.stop(); g = null; hush(); clearInterval(ticker); heat(0); vinyl(load('stats',{})); };
 // Every screen is a step in the browser's history, so swiping back goes back a screen instead of leaving
-const DEEP = {lobby:1,stats:1,play:2}; let last;
+const DEEP = {lobby:1,stats:1,party:1,play:2}; let last;
 function mark(v, genre){ const s = history.state||{}, r = s.r||0, up = DEEP[v]>r; last = genre||last; history[up?'pushState':'replaceState']({v,genre,r:DEEP[v],d:(s.d||0)+(up?1:0)},''); }
 const back = all => { const d = (history.state||{}).d||0; d ? history.go(all?-d:-1) : home(); };
-function show(){ const c = readLink(), s = history.state; if (c) challenge(c); else if (s && s.v==='stats') stats(); else if (s && s.r) lobby(Object.hasOwn(GENRES,last||s.genre) ? last||s.genre : 'mix'); else home(); }
+function show(){ const c = readLink(), s = history.state, room = /^#party-([a-z]{4})$/i.exec(location.hash); if (room) { history.replaceState(null,'',location.pathname); party(Party.tidy(room[1])); } else if (c) challenge(c); else if (s && s.v==='stats') stats(); else if (s && s.v==='party') { const was = Party.last(); was ? enter(was.code,false,was) : party(); } else if (s && s.r) lobby(Object.hasOwn(GENRES,last||s.genre) ? last||s.genre : 'mix'); else home(); }
 const theme = genre => { const c = genre ? GENRES[genre].color : '#f2553d'; document.documentElement.style.setProperty('--c',c); document.querySelector('meta[name=theme-color]').content = '#'+[1,3,5].map((p,k) => Math.round(parseInt(c.slice(p,p+2),16)*.15+[11,8,12][k]*.85).toString(16).padStart(2,'0')).join(''); };
 // A song has two separate halves of 100: naming it (25 times the clip's multiplier), then how niche the second answer is
 const guessPts = r => BASE*MULT[r.s], nichePts = r => r.l>=0 ? LEVELS[r.l].pts : 0, FULL = ROUNDS*200;
@@ -83,9 +83,9 @@ function home(){
   leave(); const live = streak(load('stats',{}),today()), keys = Object.keys(GENRES); if (!keys.includes(front)) front = keys[0]; theme(front);
   app.className = 'home'; app.innerHTML = `<div class="room"></div><div class="room"></div><div class="top"><span id="tag">${finished().length>1 ? finished().length===keys.length ? '<b class="live">Clean sweep</b> today' : `<b class="live">${finished().length} of ${keys.length}</b> done today` : live>1 ? `<b class="live">${live}</b> day streak` : 'Hear it. Name it. Go niche.'}</span><button id="stats" class="quiet">Your crate</button><a class="quiet" href="about.html">About</a></div><h1>Banger</h1>
   <nav id="flow" class="flow" aria-label="Genres">${keys.map(k => `<button class="band" data-g="${k}" style="--b:${GENRES[k].color}" aria-label="${esc([GENRES[k].name,state(k)].filter(Boolean).join(', '))}"><span class="in t${tier(k)}"><span class="vinyl"></span><img src="${artwork(k)}" alt="" style="position:relative" draggable="false"></span></button>`).join('')}</nav>
-  <section class="now"><h2 id="name"></h2><p id="note"></p><button id="go" class="main"></button></section>
+  <section class="now"><h2 id="name"></h2><p id="note"></p><div class="duo"><button id="go" class="main"></button><button id="party" class="second">Party <small>test</small></button></div></section>
   <div class="minis">${keys.map(k => `<button data-to="${k}" aria-label="Show ${esc(GENRES[k].name)}"><i class="${(daily(k)||[]).length>=ROUNDS ? 'done' : ''}"></i></button>`).join('')}</div>`;
-  $('stats').onclick = stats; const flow = $('flow'), all = [...flow.children], minis = [...app.querySelectorAll('.minis button')]; let queued = 0, named = '';
+  $('stats').onclick = stats; $('party').onclick = () => { unlock(); party(); }; const flow = $('flow'), all = [...flow.children], minis = [...app.querySelectorAll('.minis button')]; let queued = 0, named = '';
   // The room is two layers, even records under odd ones, so a swipe only fades one of them
   const rooms = [...app.querySelectorAll('.room')], last = all.length-1, best = load('stats',{}).g||{}, now = app.querySelector('.now'), dots = app.querySelector('.minis');
   const info = keys.map(k => { const d = daily(k), top = (best[k]||{}).best; return {d, note:[state(k) || (top && !GENRES[k].note ? `Your best is ${top}. Beat it` : ''),GENRES[k].note].filter(Boolean).join('. ') || 'Five new songs today'}; });
@@ -226,6 +226,8 @@ function listen(me, {song,list}){
     const who = near(flat(v),flat(song.artist))<9; if (!who && spell(v)) return;
     if (isIt(v,song,list)) return named(me,{song,list},step); if (who) return shake(`${song.artist} is right. Which song?`);
     const last = step>=CLIPS.length-1; if (last) return named(me,{song,list},CLIPS.length); more(); shake(`Not "${v}". Here's more of it.`); };
+  // In a party the first half is on a clock too, so nobody is left waiting
+  if (g.party) { const end = Date.now()+NAME*1000, hand = $('clock').firstElementChild; $('clock').hidden = false; clearInterval(ticker); ticker = setInterval(() => { const l = end-Date.now(), v = $('ans').value.trim(); hand.style.width = Math.max(0,l/NAME/10)+'%'; $('clock').classList.toggle('late',l<10000); if (l<=0 && !Mic.on) named(me,{song,list},v && isIt(v,song,list) ? step : CLIPS.length); },100); }
   if (was && was.named) return named(me,{song,list},was.s); clip();
 }
 // The sleeve turns round to show its cover; a later change of cover spins it a full turn
@@ -234,11 +236,11 @@ const cover = (url,alt) => { const s = $('sleeve'), c = s.querySelector('.cover'
   if (matchMedia('(prefers-reduced-motion:reduce)').matches) return put(); $('box').animate([{transform:'rotateY(0deg)'},{transform:'rotateY(360deg)'}],{duration:850,easing:'cubic-bezier(.3,.6,.2,1)'}); setTimeout(put,190); };
 addEventListener('pointermove',e => { const t = $('tilt'); if (t) t.style.transform = `rotateY(${(e.clientX/innerWidth-.5)*34}deg) rotateX(${(.5-e.clientY/innerHeight)*20}deg)`; },{passive:true});
 function named(me, {song,list}, step){
-  const at = g.res.length, m = MULT[step], pts = BASE*m, sum = total(g.res)+pts; sound(song); keep({s:step,named:1}); cover(song.cover,`${song.title} by ${song.artist}`); app.classList.add('dig');
+  const at = g.res.length, m = MULT[step], pts = BASE*m, sum = total(g.res)+pts; sound(song); keep({s:step,named:1}); cover(song.cover,`${song.title} by ${song.artist}`); app.classList.add('dig'); clearInterval(ticker); $('clock').hidden = true; $('clock').classList.remove('late');
   save('lost',[...(m ? [] : [song.ref]),...load('lost',[]).filter(r => r!==song.ref)].slice(0,80));
   $('clips').remove(); $('f').hidden = true; $('msg').textContent = ''; $('ans').blur();
   $('ask').insertAdjacentHTML('beforebegin',`<div class="win"><b id="won">${m ? BASE : 0}</b><span>points</span>${m>1 ? `<strong id="times">×${m}</strong>` : ''}</div>`); $('ask').textContent = m ? g.again===song.ref ? 'Got it this time' : 'You got it' : 'Missed it'; $('sub').textContent = `"${song.title}" by ${song.artist}`; const hot = m ? inRow()+1 : 0; if (m) heat(hot); else { heat(0); flash('out'); Fx.miss(); } if (hot>1) $('sub').insertAdjacentHTML('afterend',`<p class="hot">${hot===ROUNDS ? 'All five' : `${hot} in a row`}</p>`);
-  $('acts').innerHTML = '<button id="on" class="main">Go niche</button>'; $('on').onclick = () => { app.querySelector('.win').remove(); app.querySelector('.hot')?.remove(); reveal(me,{song,list},step); }; $('on').focus({preventScroll:true}); scrollTo(0,0);
+  $('acts').innerHTML = '<button id="on" class="main">Go niche</button>'; $('on').onclick = () => { app.querySelector('.win').remove(); app.querySelector('.hot')?.remove(); reveal(me,{song,list},step); }; $('on').focus({preventScroll:true}); scrollTo(0,0); if (g.party) setTimeout(() => { if (me===run && $('on')) $('on').click(); },6000);
   const top = app.querySelector('.top b'); if (!m) return; const w = $('won'), slam = () => { if (me!==run) return; if (g.res.length===at) top.textContent = sum+' pts'; if (!w.isConnected) return; w.textContent = pts; w.parentNode.classList.add('pop'); Fx.slam(m); flash(m===4?'glow':''); if (m===4) burst(24); }; m>1 ? setTimeout(slam,650) : slam();
 }
 function reveal(me, {song,list}, step){
@@ -270,8 +272,8 @@ function score({song,list}, step, hit){
   const near = !wonder && hit && hit.pos && lv<LEVELS.length-1 ? [1,2,3].find(k => hit.pos+k<=n && levelFor(hit.pos+k,n)>lv) : 0, at = hit ? hit.pos || n+1 : 0, deeper = list.filter(t => t.pos>Math.max(at,n*.5) && t.preview), tip = deeper[Math.floor(deeper.length*.6)], sum = total(g.res);
   app.classList.add('dig'); app.querySelector('.desk').innerHTML = `<div class="win"><b id="won">0</b><span>points</span></div><h2 id="lv">${hit ? '&nbsp;' : 'No points this time'}</h2>${meter(hit&&(wonder ? 'One-hit wonder' : hit.pos?'#'+hit.pos:'Off the chart'))}
   <p>${wonder ? hit ? `"${esc(hit.title)}" is one of theirs. ${lv===5 ? `Hardly anyone can name a second ${esc(song.artist)} song.` : 'Nice pick.'}` : answer ? `The real one was "${esc(answer)}".` : `You needed another ${esc(song.artist)} song.` : hit ? hit.pos ? `"${esc(hit.title)}" is ${esc(song.artist)}'s #${hit.pos} most played song.${near ? ` So close: ${near} ${near===1?'spot':'spots'} from ${LEVELS[levelFor(hit.pos+near,n)].pts} points.` : ''}` : `"${esc(hit.title)}" isn't even in ${esc(song.artist)}'s top ${n}.` : `You needed another ${esc(song.artist)} song.`}${tip && !wonder && !near ? ` ${hit ? 'Even more niche' : 'You could have said'}: "${esc(tip.title)}".` : ''}</p><p class="goal">${goal(sum)}</p>
-  <div class="acts"><button id="next" class="main">${g.res.length<ROUNDS ? 'Next song' : 'See your score'}</button></div>`;
-  $('next').onclick = round; $('next').focus({preventScroll:true}); scrollTo(0,0);
+  <div class="acts"><button id="next" class="main">${g.party ? 'Leaderboard' : g.res.length<ROUNDS ? 'Next song' : 'See your score'}</button></div>`;
+  $('next').onclick = g.party ? board : round; if (g.party) { const was = run; setTimeout(() => { if (was===run && scene==='score') board(); },8000); scored(); } $('next').focus({preventScroll:true}); scrollTo(0,0);
   const top = app.querySelector('.top b'); if (hit) land(me(),hit.pos,n,lv,() => { top.textContent = sum+' pts'; });
 }
 const me = () => run;
@@ -323,6 +325,80 @@ function results(){
     if (navigator.canShare && navigator.canShare({files:[file]})) { try { await navigator.share({files:[file],text:words}); return; } catch(e) { if (e.name==='NotAllowedError') $('pic').textContent = 'Picture ready, tap again'; if (e.name==='NotAllowedError' || e.name==='AbortError') return; } }
     const a = document.createElement('a'), u = URL.createObjectURL(file); a.href = u; a.download = 'banger.png'; a.click(); setTimeout(() => URL.revokeObjectURL(u),9000); $('pic').textContent = 'Picture saved'; };
 }
+// ---- Party. A room of friends on the same five songs, with the leaderboard between rounds. party.js carries the notes; this draws them.
+let scene = '', due = 0, order = '';
+const P = Party.S, put = (el,html) => { if (el && el.dataset.h!==html) { el.dataset.h = html; el.innerHTML = html; } }, nameOf = id => (Party.everyone().find(p => p.id===id)||{}).name || 'the host';
+const topBar = right => `<div class="top"><button id="back" class="quiet">Leave</button><span id="net">${right}</span></div>`;
+const exit = () => { $('back').onclick = () => { if (!P.room || P.room.phase!=='play' || confirm('Leave the party? Your score in this game will be lost.')) back(); }; };
+function party(code = ''){
+  leave(); warm(); theme(front); mark('party'); scene = 'door'; app.className = 'lobby party'; app.innerHTML = `<div class="top"><button id="back" class="quiet">All genres</button></div><h1>${code ? `Join room ${code}` : 'Party'}</h1><p class="lead">Everyone plays the same five songs at the same time. The leaderboard comes up after every round.</p>
+  <form id="door"><label for="who">Your name</label><input id="who" class="field" maxlength="14" autocomplete="nickname" autocapitalize="words" placeholder="Name" value="${esc(load('name',''))}">${code ? '<div class="go"><button class="main">Join</button></div>' : '<div class="go"><button id="new" type="button" class="main">Create a room</button></div><label for="code">Or join a friend\'s room</label><div class="pair"><input id="code" class="field" maxlength="4" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="Code"><button class="second">Join</button></div>'}</form><p id="msg" role="status"></p><p class="small">Party mode is a test, so it might be a bit rough. <a href="about.html">How your data is used</a></p>`;
+  const go = (c,made) => { const n = Party.clean($('who').value); if (!n) { $('msg').textContent = 'Add your name first.'; return $('who').focus(); } if (c.length<4) { $('msg').textContent = 'The code is four letters.'; return $('code').focus(); } save('name',n); unlock(); enter(c,made); };
+  $('back').onclick = () => back(); $('door').onsubmit = e => { e.preventDefault(); go(code || Party.tidy($('code').value),false); }; if (!code) { $('new').onclick = () => go(Party.code(),true); $('code').oninput = () => { $('code').value = Party.tidy($('code').value); }; } scrollTo(0,0);
+}
+function enter(code, made, was){ leave(); warm(); mark('party'); scene = ''; order = ''; due = 0; Party.watch(sync); Party.open(code,was ? was.name : load('name',''),made && front,was); sync(); }
+// Called whenever anything in the room changes, and once a second
+function sync(){
+  if (!P.on) return; const r = P.room; if (!r) return seek(); if (r.phase==='lobby') return hall();
+  if (P.game!==r.game) { const late = P.fresh || r.round>0; P.game = r.game; P.r = []; P.rows = []; g = null; scene = ''; if (late) miss(r.round+1); return Party.tell(); } // joined halfway: in from the next round
+  if (P.rows.length<r.round) { miss(r.round); return Party.tell(); }
+  if (r.phase==='play' && P.rows.length===r.round) { if (scene!=='play'+r.round) begin(r); return; }
+  if (r.full && Party.host && r.phase==='play') { if (r.round===ROUNDS-1) return onward(); if (due && Date.now()>=due) return onward(); }
+  if (r.full && !due) due = Date.now()+14000; if (scene!=='score') board();
+}
+const miss = n => { while (P.rows.length<n) { const s = BYREF[P.room.refs[P.rows.length]]; P.rows.push({ref:s.ref,id:0,h:s.title,a:s.artist,c:'',s:CLIPS.length,d:'',p:0,l:-1}); } P.r = P.rows.map(x => [guessPts(x),nichePts(x),x.d]); };
+const onward = () => { const r = P.room; due = 0; r.round<ROUNDS-1 ? Party.move({round:r.round+1,full:0}) : Party.move({phase:'end',full:0}); };
+function scored(){ scene = 'score'; P.r = g.res.map(x => [guessPts(x),nichePts(x),x.d]); Party.tell(); }
+function begin(r){
+  due = 0; const songs = r.refs.map(x => BYREF[x]); if (!g || g.party!==r.game) g = {party:r.game,genre:r.genre,day:0,songs:songs.slice(0,ROUNDS),spare:songs.slice(ROUNDS),res:P.rows,ready:[]};
+  scene = 'play'+r.round; theme(r.genre); if (r.round) return round(); // straight on, unless it's the first
+  const me = ++run; hush(); clearInterval(ticker); prepare(g,0)?.catch(() => {}); app.className = 'lobby party count'; app.innerHTML = `${topBar(esc(GENRES[r.genre].name))}<div class="three"><p class="lead">Get ready</p><b id="three">3</b></div>`; exit(); scrollTo(0,0);
+  [2,1,0].forEach((n,i) => setTimeout(() => { if (me!==run) return; if (!n) return round(); $('three').textContent = n; Fx.tick(3-n); },900*(i+1)));
+}
+// Looking for a friend's room
+function seek(){
+  if (scene!=='find') { halt(); scene = 'find'; P.upAt = 0; app.className = 'lobby party'; app.innerHTML = `${topBar('')}<h1>Room ${P.code}</h1><p id="msg" class="lead" role="status"></p><div class="go" id="again" hidden><button class="main">Try another code</button></div>`; exit(); $('again').firstElementChild.onclick = () => party(); scrollTo(0,0); }
+  if (Party.up && !P.upAt) P.upAt = Date.now(); const none = P.upAt && Date.now()-P.upAt>8000, stuck = !Party.up && Date.now()-P.since>12000; $('msg').textContent = P.trouble==='full' ? 'This room is full.' : none ? `Nobody is in room ${P.code}. Check the code with your friend.` : stuck ? "Can't connect. Check your internet, or switch between wifi and mobile data." : 'Looking for your friends…'; $('again').hidden = !(none || stuck || P.trouble);
+}
+function hall(){
+  const r = P.room, l = Party.here(), url = `${location.origin}${location.pathname}#party-${P.code}`;
+  if (scene!=='room') {
+    halt(); scene = 'room'; order = ''; app.className = 'lobby party'; app.innerHTML = `${topBar('')}<p class="lead">Room code</p><h1 class="code">${P.code}</h1><div class="go"><button id="invite" class="second">Invite friends</button></div><h2 id="many"></h2><ul id="who" class="who"></ul><div id="genres" class="chips"></div><div class="go"><button id="begin" class="main"></button></div>`; exit(); scrollTo(0,0);
+    $('invite').onclick = async () => { const text = `Join my Banger party. Room code ${P.code}`; if (navigator.share) { try { await navigator.share({text,url}); return; } catch(e) { if (e.name==='AbortError') return; } } copy($('invite'),text+'\n'+url,'Link copied'); };
+    $('genres').onclick = e => { const b = e.target.closest('[data-g]'); if (b && Party.host) Party.move({genre:b.dataset.g}); };
+    $('begin').onclick = () => { const now = P.room; if (!Party.host || Party.here().length<2) return; unlock(); const {songs,spare} = pickSet(now.genre,0); Party.move({phase:'play',game:now.game+1,round:0,full:0,refs:[...songs,...spare.slice(0,6)].map(s => s.ref)}); };
+  }
+  theme(r.genre); $('net').textContent = Party.up ? '' : 'Connecting…'; $('many').textContent = l.length===1 ? 'Just you so far' : `${l.length} players`;
+  put($('who'),l.map(p => `<li>${esc(p.name)}${p.me ? ' <span>you</span>' : ''}${p.id===r.host ? ' <span>host</span>' : ''}</li>`).join(''));
+  put($('genres'),Party.host ? Object.entries(GENRES).map(([k,x]) => `<button data-g="${k}" aria-pressed="${k===r.genre}" style="--b:${x.color}">${esc(x.name)}</button>`).join('') : `<p class="lead">${esc(nameOf(r.host))} picked <b>${esc(GENRES[r.genre].name)}</b></p>`);
+  const b = $('begin'); b.disabled = !Party.host || l.length<2; b.textContent = l.length<2 ? 'Waiting for a friend' : Party.host ? 'Start' : `Waiting for ${nameOf(r.host)} to start`;
+}
+const place = n => n+(['th','st','nd','rd'][n%100>10&&n%100<14 ? 0 : n%10]||'th');
+function board(){
+  const r = P.room, fin = r.phase==='end', at = r.round, id = 'board'+r.game+(fin ? 'end' : at); if (!P.on) return;
+  const sumTo = (p,n) => p.game===r.game ? p.r.slice(0,n).reduce((t,x) => t+x[0]+x[1],0) : 0, all = Party.everyone().filter(p => p.game===r.game || Party.active(p));
+  if (scene!==id) {
+    const old = scene; scene = id; run++; Mic.stop(); clearInterval(ticker); app.className = 'lobby party'; app.innerHTML = `${topBar(`${esc(GENRES[r.genre].name)} ${fin ? 'final' : `${at+1}/${ROUNDS}`}`)}<h1 id="won"></h1><p id="sub" class="lead"></p><ol id="board" class="board"></ol><p id="msg" role="status"></p><div class="acts" id="acts"></div>`; exit(); scrollTo(0,0); order = '';
+    if (!fin && at && !calm()) { const me = run; draw(all,p => sumTo(p,at),at); setTimeout(() => { if (me===run) sync(); },900); P.hold = Date.now()+850; } else P.hold = 0; // last round's order first, then everyone moves
+    if (fin) { const top = Math.max(...all.map(p => sumTo(p,ROUNDS))); if (sumTo(all.find(p => p.me),ROUNDS)===top && top) { Fx.land(5); setTimeout(() => $('won') && burst(60),200); } }
+  }
+  if (Date.now()<P.hold) return;
+  const n = at+1, l = draw(all,p => sumTo(p,n),n), mine = l.find(p => p.me), t = sumTo(mine,n), first = l[0], best = sumTo(first,n), ties = l.filter(p => sumTo(p,n)===best);
+  $('won').textContent = fin ? ties.length>1 ? "It's a tie" : first.me ? 'You win!' : `${first.name} wins` : `Round ${n}`; const rank = 1+l.filter(p => sumTo(p,n)>t).length;
+  $('sub').textContent = fin ? `${best} of ${FULL}${first.me || ties.length>1 ? '' : `. You came ${place(rank)} with ${t}`}.` : rank>1 ? `You're ${place(rank)}, ${best-t} behind ${first.name}.` : ties.length>1 ? `You're tied for first on ${t}.` : l.length>1 ? `You're first, ${t-sumTo(l[1],n)} ahead.` : '';
+  const slow = Party.here().filter(p => !(p.game===r.game && p.r.length>at)); if (!fin && slow.length && rank===1) $('sub').textContent = "You're first so far."; const left = Math.max(0,Math.ceil((due-Date.now())/1000));
+  $('msg').textContent = !Party.up ? 'Reconnecting…' : fin ? Party.host ? '' : `Waiting for ${nameOf(r.host)} to go again.` : slow.length ? `Waiting for ${slow.map(p => p.name).join(', ')}` : r.full && due ? `Next round in ${left}` : 'Next round soon';
+  put($('acts'),!Party.host ? '' : fin ? '<button class="main">Play again</button>' : slow.length ? '<button class="second">Go on without them</button>' : '<button class="main">Next round</button>'); const b = $('acts').firstElementChild; if (b) b.onclick = () => fin ? Party.move({phase:'lobby',full:0}) : onward();
+}
+// The rows slide to their new places when the order changes
+function draw(all, points, n){
+  const l = [...all].sort((a,b) => points(b)-points(a) || (a.id<b.id ? -1 : 1)), box = $('board'), was = new Map([...box.children].map(e => [e.dataset.id,e.getBoundingClientRect().top]));
+  l.forEach((p,i) => {
+    let e = [...box.children].find(x => x.dataset.id===p.id); if (!e) { e = document.createElement('li'); e.dataset.id = p.id; } if (box.children[i]!==e) box.insertBefore(e,box.children[i]||null); const x = p.game===P.room.game && p.r[n-1], up = Party.active(p), now = P.room.round+1===n;
+    e.className = (p.me ? 'me' : '')+(up ? '' : ' off'); put(e,`<b>${1+l.filter(q => points(q)>points(p)).length}</b><div><b>${esc(p.name)}${p.me ? ' <small>you</small>' : ''}</b><span>${!up ? 'Lost connection' : !now ? '' : !x ? 'Still playing' : `<i>+${x[0]+x[1]}</i> ${x[2] ? `"${esc(x[2])}"` : 'No niche answer'}`}</span></div><b>${points(p)}</b>`);
+  });
+  [...box.children].forEach(e => { if (!l.some(p => p.id===e.dataset.id)) return e.remove(); const a = was.get(e.dataset.id), d = a==null ? 0 : a-e.getBoundingClientRect().top; if (Math.abs(d)>2 && !calm()) e.animate([{transform:`translateY(${d}px)`},{}],{duration:520,easing:'cubic-bezier(.2,.9,.3,1)'}); }); return l;
+}
 async function copy(btn, s, done){ try { await navigator.clipboard.writeText(s); btn.textContent = done; } catch(e) { const a = document.createElement('textarea'); a.value = s; document.body.append(a); a.select(); const ok = document.execCommand('copy'); a.remove(); btn.textContent = ok ? done : "Couldn't copy"; } }
 { const st = load('stats',{}); if (st.v!==2) { delete st.g; st.v = 2; save('stats',st); } }
 // Day 1 was dealt again: a game already played that day is taken back out, once, so it can be replayed with the new songs. The crate stays.
@@ -333,7 +409,7 @@ let shown = today(); addEventListener('popstate',show);
 // Keeps the countdown moving and brings out the new songs the moment it's midnight where the player is. A song in progress is left alone.
 function tick(){
   if (document.hidden) return; const u = app.querySelector('.until b'); if (u) { const t = until(); if (u.textContent!==t) u.textContent = t; }
-  if (shown===today()) return; shown = today(); if (/home|lobby/.test(app.className)) return show();
+  if (shown===today()) return; shown = today(); if (/home|lobby/.test(app.className) && !/party/.test(app.className)) return show();
   const n = app.querySelector('.next'); if (n && g) { n.outerHTML = upNext(g.genre,true); pickNext(); }
 }
 setInterval(tick,1000); document.addEventListener('visibilitychange',tick);
