@@ -4,7 +4,7 @@
 
 Hear it. Name it. Go niche.
 
-1. Guess the song from a short clip. Up to 100 points: the less you hear, the more you get.
+1. Name the song from a short clip. Up to 100 points: the less you hear, the more you get.
 2. Go niche. Up to 100 points for naming another song by the same artist: the less played, the more you get.
 
 Five songs a day in each genre, plus unlimited practice. Plain HTML, CSS and JavaScript with no build step: open `index.html` through any web host.
