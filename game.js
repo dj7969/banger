@@ -13,18 +13,19 @@ function shuffled(list, seed){
   return l;
 }
 // No artist twice in one day's five: trade a repeat for a song from another day, if that suits both days
-function apart(l){
-  const day = i => l.slice(i-i%ROUNDS,i-i%ROUNDS+ROUNDS), fits = (i,s,out) => !day(i).some(x => x!==out && x.artist===s.artist);
+// lone also keeps it to one one-hit wonder a day
+function apart(l, lone){
+  const day = i => l.slice(i-i%ROUNDS,i-i%ROUNDS+ROUNDS), one = s => lone && WONDERS.has(s.artist), fits = (i,s,out) => !day(i).some(x => x!==out && (x.artist===s.artist || one(x) && one(s)));
   for (let i=0;i<l.length;i++) if (!fits(i,l[i],l[i])) for (let k=1;k<l.length;k++) { const j = (i+k)%l.length; if (Math.floor(i/ROUNDS)!==Math.floor(j/ROUNDS) && fits(i,l[j],l[i]) && fits(j,l[i],l[j])) { [l[i],l[j]] = [l[j],l[i]]; break; } }
   return l;
 }
 function pickSet(genre, day, fixed){
   if (fixed) return {songs:fixed, spare:shuffled(GENRES[genre].songs)};
-  const all = day && day<3 ? OLD[genre] : GENRES[genre].songs, per = Math.floor(all.length/ROUNDS); if (!day) { const heard = load('heard',[]), now = pickSet(genre,today()).songs, w = s => now.includes(s) ? 2 : heard.includes(s.ref) ? 1 : 0, l = apart(shuffled(all).sort((a,b) => w(a)-w(b)));
+  const all = day && day<3 ? OLD[genre] : GENRES[genre].songs, per = Math.floor(all.length/ROUNDS); if (!day) { const heard = load('heard',[]), now = pickSet(genre,today()).songs, w = s => now.includes(s) ? 2 : heard.includes(s.ref) ? 1 : 0, l = apart(shuffled(all).sort((a,b) => w(a)-w(b)),true);
     // A song missed earlier comes back third, once a few others have gone by
     const lost = load('lost',[]).filter(r => !heard.slice(0,8).includes(r) && !now.some(s => s.ref===r)), ref = lost.find(r => l.some(s => s.ref===r)), old = ref && l.find(s => s.ref===ref); if (!old) return {songs:l.slice(0,ROUNDS), spare:l.slice(ROUNDS)};
-    const rest = l.filter(s => s!==old), four = rest.slice(0,ROUNDS).filter(s => s.artist!==old.artist).slice(0,ROUNDS-1); return {songs:[...four.slice(0,2),old,...four.slice(2)], spare:rest.filter(s => !four.includes(s)), again:ref}; }
-  const d = Math.max(0,day-1), l = apart(shuffled(all, Math.floor(d/per)*7919+[...genre].reduce((n,c) => n*31+c.charCodeAt(0),MIX))), at = d%per*ROUNDS;
+    const rest = l.filter(s => s!==old), four = rest.slice(0,ROUNDS*2).filter(s => s.artist!==old.artist && !(WONDERS.has(old.artist) && WONDERS.has(s.artist))).slice(0,ROUNDS-1); return {songs:[...four.slice(0,2),old,...four.slice(2)], spare:rest.filter(s => !four.includes(s)), again:ref}; }
+  const d = Math.max(0,day-1), l = apart(shuffled(all, Math.floor(d/per)*7919+[...genre].reduce((n,c) => n*31+c.charCodeAt(0),MIX)),day>=3), at = d%per*ROUNDS;
   return {songs:l.slice(at,at+ROUNDS), spare:[...l.slice(at+ROUNDS),...l.slice(0,at)]};
 }
 
@@ -239,16 +240,21 @@ function named(me, {song,list}, step){
   const top = app.querySelector('.top b'); if (!m) return; const w = $('won'), slam = () => { if (me!==run) return; if (g.res.length===at) top.textContent = sum+' pts'; if (!w.isConnected) return; w.textContent = pts; w.parentNode.classList.add('pop'); Fx.slam(m); flash(m===4?'glow':''); if (m===4) burst(24); }; m>1 ? setTimeout(slam,650) : slam();
 }
 function reveal(me, {song,list}, step){
-  $('f').hidden = false; $('clock').hidden = false; const picks = song.picks; $('clock').insertAdjacentHTML('beforebegin',song.wonder ? picks ? `<div id="picks" class="picks">${picks.map(x => `<button class="second">${esc(x.title)}</button>`).join('')}</div>` : '' : meter()); $('ask').innerHTML = song.wonder ? picks ? `Which one is really by <mark>${esc(song.artist)}</mark>?` : `What else did <mark>${esc(song.artist)}</mark> make?` : `Name another <mark>${esc(song.artist)}</mark> song`; $('sub').textContent = !song.wonder ? 'The more niche, the more points.' : picks ? 'One is real, three are fakes. 60 points.' : 'One-hit wonder. Any other song of theirs is worth 100.';
-  $('msg').textContent = ''; $('ans').value = ''; $('ans').placeholder = picks ? 'Or type one' : 'Song title'; if (!picks) $('ans').focus({preventScroll:true});
-  $('acts').innerHTML = '<button id="pass" class="second">Pass</button>'; let left = DIG*1000, at = Date.now(), busy = false, over = false, bell = false; const hand = $('clock').firstElementChild;
+  $('f').hidden = false; $('clock').hidden = false; const picks = song.picks; $('clock').insertAdjacentHTML('beforebegin',song.wonder ? '' : meter()); $('ask').innerHTML = `Name another <mark>${esc(song.artist)}</mark> song`; $('sub').textContent = song.wonder ? 'One-hit wonder, so any other song gets 100.' : 'The more niche, the more points.';
+  $('msg').textContent = ''; $('ans').value = ''; $('ans').placeholder = 'Song title'; $('ans').focus({preventScroll:true});
+  $('acts').innerHTML = `<button id="pass" class="second">Pass</button>${picks ? '<button id="help" class="second">Show 4 options</button>' : ''}`; let left = DIG*1000, at = Date.now(), busy = false, over = false, bell = false; const hand = $('clock').firstElementChild;
   const end = hit => { if (over || me!==run) return; over = true; Mic.stop(); clearInterval(ticker); score({song,list},step,hit); };
   clearInterval(ticker); ticker = setInterval(() => { const n = Date.now(); if (!busy) left -= n-at; at = n; hand.style.width = Math.max(0,left/DIG/10)+'%'; $('clock').classList.toggle('late',left<8000); if (left<=0 && !busy && !Mic.on) { if (!bell && $('ans').value.trim()) { bell = true; $('f').requestSubmit(); } else end(null); } },100);
   const pages = book(list), spell = speller(() => pages);
   // A wrong try costs nothing here, so it goes straight in
   const fit = t => Math.min(9,...list.map(x => titleGap(t,x.full,song.artist)));
   talk(me, l => l.map((t,i) => ({t,i,d:fit(t)})).sort((a,b) => a.d-b.d || a.i-b.i).map(x => fix(x.t,pages) || x.t)[0], () => $('f').requestSubmit());
-  $('pass').onclick = () => end(null); if (picks) [...$('picks').children].forEach((b,i) => b.onclick = () => { if (!busy) end(picks[i].real ? {...picks[i].real,lv:3} : null); });
+  $('pass').onclick = () => end(null);
+  // A one-hit wonder is hard to answer cold, so help is there for whoever wants it
+  if (picks) $('help').onclick = () => {
+    Mic.stop(); $('help').remove(); $('ans').blur(); $('msg').textContent = ''; $('sub').textContent = 'One is real, three are fakes. 60 points.'; $('clock').insertAdjacentHTML('beforebegin',`<div id="picks" class="picks">${picks.map(x => `<button class="second">${esc(x.title)}</button>`).join('')}</div>`);
+    [...$('picks').children].forEach((b,i) => b.onclick = () => { if (!busy) end(picks[i].real ? {...picks[i].real,lv:3} : null); });
+  };
   $('f').onsubmit = async e => { e.preventDefault(); const v = $('ans').value.trim(); if (!v || busy || over) return; Mic.stop(); if (!bell && spell(v)) return; busy = true; $('msg').textContent = 'Checking…'; let r;
     try { r = await dig(song,list,v); } catch(e) { r = {down:true}; } if (me!==run || over) return; busy = false;
     if (r.hit) return end(song.wonder ? {...r.hit,lv:LEVELS.length-1} : r.hit); if (bell) { if (!r.down) return end(null); bell = false; left = 6000; } shake(r.skit ? "Intros, outros and skits don't count. Name a real song." : r.same ? "That's the one you just heard. Name a different one." : r.down ? "Couldn't check that one. Try again." : `Couldn't find "${v}" by ${song.artist}. Try another.`); };
