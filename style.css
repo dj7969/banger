@@ -55,8 +55,8 @@ a{color:inherit;text-underline-offset:4px}
 .now h2{font-size:clamp(42px,min(14vw,8.4dvh),76px);white-space:nowrap}
 .now p{margin:7px 0 13px;color:var(--soft);font-variant-numeric:tabular-nums}
 .now .main{width:100%}
-.minis{display:flex;justify-content:center;margin:8px auto 0;position:relative;z-index:2}
-.minis button{background:none;padding:0;width:min(34px,9.6vw);height:44px;display:grid;place-items:center}
+.minis{display:flex;justify-content:center;margin:8px auto 0;max-width:100vw;padding:0 6px;position:relative;z-index:2}
+.minis button{background:none;padding:0;flex:0 1 34px;min-width:0;height:44px;display:grid;place-items:center}
 .minis i{width:10px;height:10px;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--soft);transition:transform .2s}.minis .done{background:var(--soft)}
 .minis [aria-pressed=true] i{transform:scale(1.5);background:var(--c);box-shadow:none}
 
